@@ -4,6 +4,7 @@ built with uv, as the workflow builds it; the workflows are read as YAML, where 
 loads as True, and the scripts of their steps run with bash, as the runner runs them, over
 repositories made here and the git-cliff the lock holds."""
 
+import json
 import os
 import re
 import shutil
@@ -61,7 +62,7 @@ def as_list(needs: Any) -> list[str]:
 # ---- the package -----------------------------------------------------------------------------
 
 
-def test_the_wheel_carries_the_scan_config_and_says_it_is_typed(tmp_path: Path) -> None:
+def test_the_wheel_carries_its_data_and_says_it_is_typed(tmp_path: Path) -> None:
     out = tmp_path / "dist"
     done = subprocess.run(
         ["uv", "build", "--wheel", "--out-dir", str(out), str(ROOT)],
@@ -83,6 +84,10 @@ def test_the_wheel_carries_the_scan_config_and_says_it_is_typed(tmp_path: Path) 
         # PEP 561: a consumer's strict mypy reads the package's own types, with no stub and no
         # ignore of its imports
         assert "repo_law/py.typed" in wheel.namelist()
+        # the settings of a repository under the law: package data a consumer reads
+        assert json.loads(wheel.read("repo_law/settings.json")) == json.loads(
+            (ROOT / "src" / "repo_law" / "settings.json").read_text(encoding="utf-8")
+        )
 
 
 def test_the_wheel_carries_the_version_of_its_tag(
