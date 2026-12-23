@@ -72,37 +72,71 @@ def test_the_template_pins_its_own_commit(tmp_path, law, hermetic_git):
     assert data["permissions"] == {}
 
 
-def test_renovate_keeps_the_pins_of_repo_law_itself():
-    # repo-law's own renovate.json takes the template's presets: its actions, runners, uv.lock
-    # and package-lock.json are pins nobody else raises
-    own = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
-    template = json.loads((ROOT / "template" / "renovate.json").read_text(encoding="utf-8"))
+def preset() -> dict[str, Any]:
+    config: dict[str, Any] = json.loads((ROOT / "default.json").read_text(encoding="utf-8"))
+    return config
 
-    assert own["extends"] == template["extends"]
+
+def test_renovate_keeps_the_pins_of_repo_law_itself():
+    # repo-law's own renovate.json is the law's preset from its own main, nothing beside it
+    own = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
+
+    assert {key: value for key, value in own.items() if key != "$schema"} == {
+        "extends": [f"local>{LAW}"]
+    }
+
+
+def test_the_body_of_a_renovate_pull_request_is_its_table():
+    # the PR rule refuses a body line wider than its WIDTH: the header, the release notes, the
+    # controls and the footer go, and the table holds the package without a link and the change
+    config = preset()
+
+    assert config["prBodyTemplate"] == "{{{table}}}{{{warnings}}}"
+    assert config["prBodyColumns"] == ["Package", "Change"]
+    assert "](" not in config["prBodyDefinitions"]["Package"]
+    assert "Linked" not in config["prBodyDefinitions"]["Package"]
+
+
+def test_an_update_waits_and_a_major_asks():
+    config = preset()
+
+    assert config["minimumReleaseAge"] == "3 days"
+    assert config["major"] == {"dependencyDashboardApproval": True}
+    assert "schedule:weekly" in config["extends"]
+    automerge = [rule for rule in config["packageRules"] if rule.get("automerge") is True]
+    assert [rule["matchUpdateTypes"] for rule in automerge] == [["minor", "patch", "digest"]]
 
 
 def test_renovate_leaves_the_law_pin_to_copier(tmp_path, law, hermetic_git):
     out = render(law, tmp_path / "out")
     renovate = json.loads((out / "renovate.json").read_text(encoding="utf-8"))
 
-    assert {"config:recommended", "helpers:pinGitHubActionDigests"} <= set(renovate["extends"])
-    assert "enabledManagers" not in renovate
-    off = [rule for rule in renovate["packageRules"] if rule.get("enabled") is False]
+    # the repository extends the preset by the tag copier wrote, and holds nothing of its own
+    assert {key: value for key, value in renovate.items() if key != "$schema"} == {
+        "extends": [f"github>{LAW}#{TAG}"]
+    }
+    config = preset()
+    assert {"config:recommended", "helpers:pinGitHubActionDigests"} <= set(config["extends"])
+    assert "enabledManagers" not in config
+    off = [rule for rule in config["packageRules"] if rule.get("enabled") is False]
     assert off == [
         {
             "description": off[0]["description"],
-            "matchManagers": ["github-actions"],
+            "matchManagers": ["github-actions", "renovate-config"],
             "matchPackageNames": [LAW],
             "enabled": False,
         }
     ]
-    # the package and the template move in one pull request where a repository holds both
-    group = [rule for rule in renovate["packageRules"] if "groupName" in rule]
+    # the package and the template move in one pull request where a repository holds both, on
+    # the day of the release, and the owner merges it
+    group = [rule for rule in config["packageRules"] if "groupName" in rule]
     assert group == [
         {
             "description": group[0]["description"],
             "matchPackageNames": ["repo-law", "https://github.com/zuwarskej/repo-law.git"],
             "groupName": "repo-law",
+            "minimumReleaseAge": "0 days",
+            "automerge": False,
         }
     ]
 
