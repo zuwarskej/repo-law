@@ -162,7 +162,6 @@ def test_the_candidate_follows_the_title(tmp_path: Path, hermetic_git: None) -> 
         "feat: a thing": "this pull request releases v1.1.0",
         "feat(scope): a thing": "this pull request releases v1.1.0",
         "fix: a thing": "this pull request releases v1.0.1",
-        "perf: a thing": "this pull request releases v1.0.1",
         "feat!: a thing": "this pull request releases v2.0.0",
         "refactor!: a thing": "this pull request releases v2.0.0",
         "chore(scope)!: a thing": "this pull request releases v2.0.0",

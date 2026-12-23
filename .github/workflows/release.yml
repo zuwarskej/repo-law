@@ -3,7 +3,7 @@ name: release
 # The merge of a pull request into main is a release, when the pull request's title gives one:
 # the squash subject on main is that title, a Conventional Commit, and git-cliff, pinned in
 # uv.lock and run from its group `release` alone, computes the next SemVer version from the
-# commits since the last tag (cliff.toml: feat a minor, fix and perf a patch, `!` a major; the
+# commits since the last tag (cliff.toml: feat a minor, fix a patch, `!` a major; the
 # other types give none). The version is never written in a file: it is the tag, which hatch-vcs
 # reads when the package is built. Five jobs, none holding more than it needs:
 #   version   reads the pushed commit with its history and tags and computes the version; a

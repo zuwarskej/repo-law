@@ -88,7 +88,7 @@ trunk-based, SemVer 2.0. The squash subject on `main` is the pull request's titl
 decides the bump, and git-cliff computes the version from it and the Conventional Commits before
 it (`cliff.toml`, pinned in `uv.lock`):
 
-- `feat` gives a minor, `fix` and `perf` a patch, a `!` or a `BREAKING CHANGE` a major;
+- `feat` gives a minor, `fix` a patch, a `!` or a `BREAKING CHANGE` a major;
 - `docs`, `chore`, `ci`, `test`, `style`, `build` and `refactor` give no release.
 
 The job `candidate` of `ci.yml` writes to a pull request's summary either "this pull request
@@ -97,7 +97,8 @@ pull request. When the merge lands, `release.yml` tags the commit `vX.Y.Z`, buil
 the wheel, uploads them to PyPI by trusted publishing (OIDC, no token) and creates the GitHub
 Release of the tag with git-cliff's text. The version of the package is that tag (hatch-vcs): no
 file holds it, no `CHANGELOG.md` is committed, and a tag is never moved or deleted. A tag is never
-made by hand.
+made by hand. When a tag's build or publication fails beyond "Re-run failed jobs", the tag stays
+without a package and the next merge releases the next version; SemVer allows the gap.
 
 ## Working on it
 
