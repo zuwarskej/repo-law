@@ -61,7 +61,7 @@ def as_list(needs: Any) -> list[str]:
 # ---- the package -----------------------------------------------------------------------------
 
 
-def test_the_wheel_carries_the_scan_config(tmp_path: Path) -> None:
+def test_the_wheel_carries_the_scan_config_and_says_it_is_typed(tmp_path: Path) -> None:
     out = tmp_path / "dist"
     done = subprocess.run(
         ["uv", "build", "--wheel", "--out-dir", str(out), str(ROOT)],
@@ -80,6 +80,9 @@ def test_the_wheel_carries_the_scan_config(tmp_path: Path) -> None:
             wheel.read("repo_law/gitleaks.toml")
             == (ROOT / "src" / "repo_law" / "gitleaks.toml").read_bytes()
         )
+        # PEP 561: a consumer's strict mypy reads the package's own types, with no stub and no
+        # ignore of its imports
+        assert "repo_law/py.typed" in wheel.namelist()
 
 
 def test_the_wheel_carries_the_version_of_its_tag(
