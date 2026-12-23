@@ -2,7 +2,7 @@ name: body
 
 # body holds a pull request's title and description to what the squash commit on main must be:
 # the title a Conventional Commit that fits on main with its " (#N)", the description no line
-# over 72 bytes, no more than 4000 bytes, no home or temporary directory of a host, and no token
+# over 100 bytes, no more than 4000 bytes, no home or temporary directory of a host, and no token
 # shape. repo-law's pr_rule.py holds the rule, run from repo-law's checkout at the commit of this
 # workflow, so a pull request cannot weaken the rule that judges it; gitleaks, pinned by version
 # and checksum, reads the token shapes with the rules of the commits, repo-law's

@@ -10,7 +10,8 @@ import pytest
 import yaml
 from copier import run_copy
 
-from support import ROOT, git, hermetic
+from repo_law import pr_rule
+from support import ROOT, docs, git, hermetic
 
 TAG = "v1.0.0"
 LAW = "zuwarskej/repo-law"
@@ -141,6 +142,24 @@ def test_renovate_leaves_the_law_pin_to_copier(tmp_path, law, hermetic_git):
             "automerge": False,
         }
     ]
+
+
+def test_the_pull_request_template_is_a_body_the_rule_passes(tmp_path, law, hermetic_git):
+    # the description a squash lands on main starts from the template: no HTML comment, which
+    # GitHub hides on the page and the squash keeps, and nothing the PR rule refuses
+    out = render(law, tmp_path / "out")
+    text = (out / ".github" / "pull_request_template.md").read_bytes()
+
+    assert b"<!--" not in text
+    assert [line.split(b":")[0] for line in text.splitlines() if line] == [
+        b"Problem",
+        b"Change",
+        b"Why",
+    ]
+    assert pr_rule.body_findings(text) == []
+    # the law's docs pass it where a consumer holds it, at .github/ of its root
+    done = docs(out, [".github/pull_request_template.md"])
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def test_the_template_has_no_tasks_and_skips_its_seeds(tmp_path, law, hermetic_git):

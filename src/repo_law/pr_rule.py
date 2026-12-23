@@ -10,7 +10,7 @@ what main must carry:
 - the title: a Conventional Commit on one line, `<type>[(<scope>)][!]: <subject>` with <type> one of
   the nine of the contract (TYPES, lower case), and at most
   LIMIT bytes in UTF-8 with " (#<n>)" appended, four digits assumed when no number is given;
-- the body: no line over 72 bytes, except one word after optional leading spaces and a list
+- the body: no line over 100 bytes, except one word after optional leading spaces and a list
   marker (- or * ), since a long URL cannot be wrapped, and a trailing carriage return (the web
   editor stores CRLF) not counted; at most 4000 bytes; no line that names a home or temporary
   directory of a host (/Users/, /home/, /private/var/, /var/folders/). An empty body passes.
@@ -36,7 +36,7 @@ import sys
 from pathlib import Path
 
 LIMIT = 72  # the subject as it lands on main, " (#N)" included - the contract's number
-WIDTH = 72  # a line of the body, in bytes
+WIDTH = 100  # a line of the body, in bytes: commitlint's body-max-line-length
 SIZE = 4000  # the whole body, in bytes
 FALLBACK_DIGITS = 4  # the width of a number nobody gave: strict, never lax
 HOST_PATHS = (b"/Users/", b"/home/", b"/private/var/", b"/var/folders/")

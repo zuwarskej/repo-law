@@ -25,7 +25,7 @@ Status: being built; the package is published to PyPI from `v1.1.0`.
   config. Each module also runs as a script with the standard library alone,
   `python3 -I src/repo_law/<module>.py`:
   - `pr_rule` — the title a Conventional Commit that fits on `main` with the " (#N)" a squash
-    appends, the body no line over 72 bytes, at most 4000 bytes, and no home or temporary
+    appends, the body no line over 100 bytes, at most 4000 bytes, and no home or temporary
     directory of a host;
   - `adr_guard` — against a base: the body of an accepted ADR does not change, only its status
     and an added `Amended by ADR NNNN:` header line, where NNNN is itself accepted, so a draft
@@ -81,8 +81,8 @@ copier copy --vcs-ref v1.0.0 gh:zuwarskej/repo-law <repository>
 
 The template asks for the repository's `name` and the path of its `map`. It lays
 `.github/workflows/law.yml`, which calls the four workflows by repo-law's own commit with the
-release as a comment, an issue form, `renovate.json`, which extends the preset by the same
-release, and `docs/adr/0000-template.md`; and it seeds
+release as a comment, an issue form, a pull request template, `renovate.json`, which extends the
+preset by the same release, and `docs/adr/0000-template.md`; and it seeds
 `AGENTS.md`, `CLAUDE.md`, `README.md` and `docs/architecture/map.md`, which a later copy or update
 leaves as they are. It has no tasks and no migrations. Renovate leaves the pin of repo-law to
 copier and raises every other action:

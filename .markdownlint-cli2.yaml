@@ -17,6 +17,12 @@ overrides:
     combine: merge
     config:
       MD041: false
+  # A pull request template is the plain text of a squash body, its headings words, not Markdown.
+  - filter:
+      - "**/.github/pull_request_template.md"
+    combine: merge
+    config:
+      MD041: false
   # A decision record has MADR's minimal headings, in order; `*` lets the optional ones in.
   - filter:
       - "docs/adr/*.md"
