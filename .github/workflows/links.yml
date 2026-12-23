@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   links:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read # the code and repo-law, checked out
       issues: write # one issue opened, or updated, for the broken links
