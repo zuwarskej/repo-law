@@ -105,6 +105,8 @@ def test_an_update_waits_and_a_major_asks():
     assert "schedule:weekly" in config["extends"]
     automerge = [rule for rule in config["packageRules"] if rule.get("automerge") is True]
     assert [rule["matchUpdateTypes"] for rule in automerge] == [["minor", "patch", "digest"]]
+    # a package before 1.0.0 may break on any release: it never merges itself
+    assert [rule["matchCurrentVersion"] for rule in automerge] == ["!/^0/"]
 
 
 def test_renovate_leaves_the_law_pin_to_copier(tmp_path, law, hermetic_git):

@@ -11,8 +11,9 @@
   "major": {"dependencyDashboardApproval": true},
   "packageRules": [
     {
-      "description": "A minor, a patch or a digest merges itself once the required checks are green",
+      "description": "A minor, a patch or a digest merges itself once the required checks are green; not before 1.0.0, where SemVer lets any release break",
       "matchUpdateTypes": ["minor", "patch", "digest"],
+      "matchCurrentVersion": "!/^0/",
       "automerge": true
     },
     {
