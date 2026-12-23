@@ -109,7 +109,10 @@ without a package and the next merge releases the next version; SemVer allows th
 Python 3.12 or newer with uv, and Node 22 or newer with npm (CI sets up Node 22 in every job
 that runs the npm tools). On the host lychee and actionlint are the binaries on PATH, and a
 missing one fails the gate; in CI, `make tools` fetches them from their own releases, and uv as
-its PyPI wheel, by version and sha256. actionlint ignores one message, in
+its PyPI wheel, by version and sha256. Renovate raises the pins of repo-law itself — actions,
+runners, `uv.lock`, `package-lock.json`; a binary pinned by version and sha256 (the Makefile's
+`tools`, gitleaks in `scan.yml`) is raised by hand, both at once from the publisher's
+checksums, since no datasource gives the sha256 with the version. actionlint ignores one message, in
 `.github/actionlint.yaml`, until it knows `job.workflow_repository` and `job.workflow_sha`.
 
 ## License
