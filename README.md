@@ -124,14 +124,17 @@ without a package and the next merge releases the next version; SemVer allows th
   git tracks.
 - `make test` — `node_modules`, then pytest.
 
-Python 3.12 or newer with uv, and Node 22 or newer with npm (CI sets up Node 22 in every job that
-runs the npm tools). On the host lychee and actionlint are the binaries on PATH, and a missing one
-fails the gate; in CI, `make tools` fetches them from their own releases, and uv as its PyPI wheel,
-by version and sha256. Renovate raises the pins of repo-law itself — actions, runners, `uv.lock`,
-`package-lock.json` — with the preset of its own `main`; a binary pinned by version and sha256 (the
-Makefile's `tools`, gitleaks in `scan.yml`) is raised by hand, both at once from the publisher's
-checksums, since no datasource gives the sha256 with the version. actionlint ignores one message, in
-`.github/actionlint.yaml`, until it knows `job.workflow_repository` and `job.workflow_sha`.
+Python 3.12 or newer with uv, and Node 22 or newer with npm (CI sets up one version of Node in every
+job that runs the npm tools). On the host lychee and actionlint are the binaries on PATH, and a
+missing one fails the gate; in CI, `make tools` fetches them from their own releases, and uv as its
+PyPI wheel, by version and sha256. Renovate raises the pins of repo-law itself — actions, runners,
+`uv.lock`, `package-lock.json` — with the preset of its own `main`: a bump of an action in the
+workflows, or of a docs tool, which `package.json` holds as a dependency since a consumer runs it,
+is a `fix` and releases the law, and a bump of a Python tool of development is a `chore`; a binary
+pinned by version and sha256 (the Makefile's `tools`, gitleaks in `scan.yml`) is raised by hand,
+both at once from the publisher's checksums, since no datasource gives the sha256 with the version.
+actionlint ignores one message, in `.github/actionlint.yaml`, until it knows
+`job.workflow_repository` and `job.workflow_sha`.
 
 ## License
 

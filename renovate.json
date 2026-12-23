@@ -1,4 +1,15 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>zuwarskej/repo-law"]
+  "extends": [
+    "local>zuwarskej/repo-law"
+  ],
+  "packageRules": [
+    {
+      "description": "The workflows are what a consumer runs, so a bump of an action in them is a fix that releases the law; the docs tools are dependencies, a fix by config:recommended, and the Python tools stay a chore",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "semanticCommitType": "fix"
+    }
+  ]
 }
