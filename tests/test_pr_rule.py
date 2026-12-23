@@ -70,18 +70,35 @@ def test_in_a_run_a_clean_body_still_passes(tmp_path):
 
 
 def test_a_line_is_measured_in_bytes(tmp_path):
-    """a line is measured in bytes, at 72"""
-    done = rule("--body", body(tmp_path, f"first\n{wide(73)}\nlast\n"))
+    """a line is measured in bytes, at 100"""
+    done = rule("--body", body(tmp_path, f"first\n{wide(101)}\nlast\n"))
     assert (done.returncode, done.stdout) == (1, "body.md:2  [width]\n")
 
-    assert rule("--body", body(tmp_path, f"first\n{wide(72)}\nlast\n")).returncode == 0
+    assert rule("--body", body(tmp_path, f"first\n{wide(100)}\nlast\n")).returncode == 0
 
-    # 71 characters holding an em dash are 73 bytes
-    done = rule("--body", body(tmp_path, "a \u2014" + "w" * 68 + "\n"))
+    # 99 characters holding an em dash are 101 bytes
+    done = rule("--body", body(tmp_path, "a \u2014" + "w" * 96 + "\n"))
     assert (done.returncode, done.stdout) == (1, "body.md:1  [width]\n")
 
     # a carriage return, as the web editor stores it, is not counted
-    assert rule("--body", body(tmp_path, wide(72) + "\r\n")).returncode == 0
+    assert rule("--body", body(tmp_path, wide(100) + "\r\n")).returncode == 0
+
+
+def test_ai_attribution_is_a_finding(tmp_path):
+    """a line that starts with a form of AI attribution is a finding, in any case"""
+    for line in (
+        "Co-authored-by: someone <someone@example.com>",
+        "co-AUTHORED-by: someone",
+        "Claude-Session: abc",
+        "Generated with [Claude Code]",
+        "\U0001f916 Generated with [Claude Code](https://example.com)",
+    ):
+        done = rule("--body", body(tmp_path, f"first\n\n{line}\n"))
+        assert (done.returncode, done.stdout) == (1, "body.md:3  [attribution]\n"), line
+
+    # the words inside a sentence are not attribution
+    sentence = "a line that names co-authored-by: in it\n"
+    assert rule("--body", body(tmp_path, sentence)).returncode == 0
 
 
 def test_one_word_cannot_be_wrapped(tmp_path):

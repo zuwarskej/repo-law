@@ -10,10 +10,13 @@ what main must carry:
 - the title: a Conventional Commit on one line, `<type>[(<scope>)][!]: <subject>` with <type> one of
   the nine of the contract (TYPES, lower case), and at most
   LIMIT bytes in UTF-8 with " (#<n>)" appended, four digits assumed when no number is given;
-- the body: no line over 72 bytes, except one word after optional leading spaces and a list
+- the body: no line over 100 bytes, except one word after optional leading spaces and a list
   marker (- or * ), since a long URL cannot be wrapped, and a trailing carriage return (the web
   editor stores CRLF) not counted; at most 4000 bytes; no line that names a home or temporary
-  directory of a host (/Users/, /home/, /private/var/, /var/folders/). An empty body passes.
+  directory of a host (/Users/, /home/, /private/var/, /var/folders/); no line that starts
+  with a form of AI attribution — `Co-authored-by:` or `Claude-Session:`, compared without case,
+  or `Generated with [Claude Code]` — since the contract allows no AI authorship. An empty body
+  passes.
 
 Token shapes are not read here: gitleaks reads the body, in CI's job `body` and wherever else a
 pull request is held to this rule. Each finding is one line in the scan's form, never the text:
@@ -22,6 +25,7 @@ pull request is held to this rule. Each finding is one line in the scan's form, 
     title  [length]         over LIMIT bytes with its suffix
     body.md:<line>  [width]
     body.md:<line>  [host-path]
+    body.md:<line>  [attribution]
     body.md  [size]
 
 Exit 0 nothing found, 1 findings, 2 the body could not be read, 64 usage. Standard library only:
@@ -36,10 +40,15 @@ import sys
 from pathlib import Path
 
 LIMIT = 72  # the subject as it lands on main, " (#N)" included - the contract's number
-WIDTH = 72  # a line of the body, in bytes
+WIDTH = 100  # a line of the body, in bytes: commitlint's body-max-line-length
 SIZE = 4000  # the whole body, in bytes
 FALLBACK_DIGITS = 4  # the width of a number nobody gave: strict, never lax
 HOST_PATHS = (b"/Users/", b"/home/", b"/private/var/", b"/var/folders/")
+ATTRIBUTION = (b"co-authored-by:", b"claude-session:")  # compared in lower case
+GENERATED = (
+    b"Generated with [Claude Code]",
+    "\U0001f916 Generated with [Claude Code]".encode(),
+)
 TYPES = ("feat", "fix", "refactor", "chore", "docs", "test", "ci", "build", "style")
 GRAMMAR = re.compile(r"(" + "|".join(TYPES) + r")(\([^()\s]+\))?!?: \S", re.ASCII)
 USAGE = "usage: pr-rule.py [--title <title>] [--number <n>] [--body <file>]"
@@ -90,6 +99,8 @@ def body_findings(body: bytes) -> list[str]:
             found.append(f"body.md:{number}  [width]")
         if any(path in line for path in HOST_PATHS):
             found.append(f"body.md:{number}  [host-path]")
+        if line.lower().startswith(ATTRIBUTION) or line.startswith(GENERATED):
+            found.append(f"body.md:{number}  [attribution]")
     if len(body) > SIZE:
         found.append("body.md  [size]")
     return found
