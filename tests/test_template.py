@@ -20,11 +20,12 @@ PULL_REQUEST = ("scan", "body", "docs")
 
 @pytest.fixture(scope="module")
 def law(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, str]]:
-    """A clone of HEAD tagged TAG, and the sha of that commit."""
+    """A clone of HEAD tagged TAG, and the sha of that commit; the clone takes no tag of this
+    repository, so a release tag that already exists neither clashes with TAG nor is rendered."""
     with pytest.MonkeyPatch.context() as monkeypatch:
         hermetic(monkeypatch, tmp_path_factory.mktemp("git"))
         clone = tmp_path_factory.mktemp("law") / "repo-law"
-        git(ROOT, "clone", "--quiet", "--no-local", str(ROOT), str(clone))
+        git(ROOT, "clone", "--quiet", "--no-local", "--no-tags", str(ROOT), str(clone))
         git(clone, "tag", TAG)
         yield clone, git(clone, "rev-parse", "HEAD").strip()
 
