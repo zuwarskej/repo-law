@@ -35,15 +35,23 @@ Status: being built; the package is published to PyPI from `v1.1.0`.
   and the scan's `src/repo_law/gitleaks.toml`, which the package carries as package data: a
   consumer reads it through `importlib.resources.files("repo_law")`. None selects or ignores a
   path.
-- **The settings of a repository** under the law, `src/repo_law/settings.json`, also package
-  data: for every repository, its fields (squash only, its subject and body from the pull
-  request, the branch deleted), Dependabot alerts on and its security updates off (Renovate is
-  the one bot of updates), the Actions settings (actions pinned by sha, a token that reads, no
-  workflow approving a pull request) and the ruleset of the default branch (pull requests only,
-  squash only); under `public`, what a public repository alone is given on a free plan — secret
-  scanning and its push protection, and the approval of an outside contributor's workflow. The
-  ruleset names no required check: those are each repository's own, which its consumer adds. A
+- **The settings of a repository** under the law, `src/repo_law/settings.json`, also package data:
+  for every repository, its fields (squash only, its subject and body from the pull request,
+  auto-merge allowed, the branch deleted), Dependabot alerts on and its security updates off
+  (Renovate is the one bot of updates), the Actions settings (actions pinned by sha, a token that
+  reads, no workflow approving a pull request) and the ruleset of the default branch (pull requests
+  only, squash only); under `public`, what a public repository alone is given on a free plan —
+  secret scanning and its push protection, and the approval of an outside contributor's workflow.
+  The ruleset names no required check: those are each repository's own, which its consumer adds. A
   consumer applies and compares them; nothing here calls GitHub.
+- **The Renovate preset**, `default.json`, the one config of updates for every repository under the
+  law, which its `renovate.json` extends by the template's tag: a pull request whose body is the
+  table of its updates alone, package and change, so it passes the PR rule; a release three days
+  old, a major only on approval in the Dependency Dashboard, a minor, a patch or a digest merged on
+  green required checks unless the package is before 1.0.0, once a week. The two pins of the law,
+  the package and the template, move in one pull request on the day of a release, which the
+  repository's owner merges; the workflows and the preset are pinned by the template's commit and
+  raised by copier alone.
 - **A copier template** in `template/`: the law's files of a repository, and its seeds.
 
 ## The `docs` target
@@ -73,7 +81,8 @@ copier copy --vcs-ref v1.0.0 gh:zuwarskej/repo-law <repository>
 
 The template asks for the repository's `name` and the path of its `map`. It lays
 `.github/workflows/law.yml`, which calls the four workflows by repo-law's own commit with the
-release as a comment, an issue form, `renovate.json` and `docs/adr/0000-template.md`; and it seeds
+release as a comment, an issue form, `renovate.json`, which extends the preset by the same
+release, and `docs/adr/0000-template.md`; and it seeds
 `AGENTS.md`, `CLAUDE.md`, `README.md` and `docs/architecture/map.md`, which a later copy or update
 leaves as they are. It has no tasks and no migrations. Renovate leaves the pin of repo-law to
 copier and raises every other action:
@@ -115,12 +124,12 @@ without a package and the next merge releases the next version; SemVer allows th
   git tracks.
 - `make test` — `node_modules`, then pytest.
 
-Python 3.12 or newer with uv, and Node 22 or newer with npm (CI sets up Node 22 in every job
-that runs the npm tools). On the host lychee and actionlint are the binaries on PATH, and a
-missing one fails the gate; in CI, `make tools` fetches them from their own releases, and uv as
-its PyPI wheel, by version and sha256. Renovate raises the pins of repo-law itself — actions,
-runners, `uv.lock`, `package-lock.json`; a binary pinned by version and sha256 (the Makefile's
-`tools`, gitleaks in `scan.yml`) is raised by hand, both at once from the publisher's
+Python 3.12 or newer with uv, and Node 22 or newer with npm (CI sets up Node 22 in every job that
+runs the npm tools). On the host lychee and actionlint are the binaries on PATH, and a missing one
+fails the gate; in CI, `make tools` fetches them from their own releases, and uv as its PyPI wheel,
+by version and sha256. Renovate raises the pins of repo-law itself — actions, runners, `uv.lock`,
+`package-lock.json` — with the preset of its own `main`; a binary pinned by version and sha256 (the
+Makefile's `tools`, gitleaks in `scan.yml`) is raised by hand, both at once from the publisher's
 checksums, since no datasource gives the sha256 with the version. actionlint ignores one message, in
 `.github/actionlint.yaml`, until it knows `job.workflow_repository` and `job.workflow_sha`.
 

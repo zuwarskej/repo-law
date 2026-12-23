@@ -1,0 +1,33 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "The law's Renovate, one preset for every repository under it: a pull request whose body passes the PR rule, a release three days old, a major only on approval, a minor or a patch merged on green checks",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "schedule:weekly"],
+  "prBodyTemplate": "{{{table}}}{{{warnings}}}",
+  "prBodyColumns": ["Package", "Change"],
+  "prBodyDefinitions": {
+    "Package": "`{{{depName}}}`{{#if newName}}{{#unless (equals depName newName)}} → `{{{newName}}}`{{/unless}}{{/if}}"
+  },
+  "minimumReleaseAge": "3 days",
+  "major": {"dependencyDashboardApproval": true},
+  "packageRules": [
+    {
+      "description": "A minor, a patch or a digest merges itself once the required checks are green; not before 1.0.0, where SemVer lets any release break",
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "matchCurrentVersion": "!/^0/",
+      "automerge": true
+    },
+    {
+      "description": "repo-law's workflows and this preset are pinned by the template's own commit: copier raises those pins with the rest of the law's files, so Renovate leaves them alone",
+      "matchManagers": ["github-actions", "renovate-config"],
+      "matchPackageNames": ["zuwarskej/repo-law"],
+      "enabled": false
+    },
+    {
+      "description": "A repository that also depends on the package repo-law holds two pins of one law, the package and the template: one pull request moves both, on the day of the release, and its owner merges it",
+      "matchPackageNames": ["repo-law", "https://github.com/zuwarskej/repo-law.git"],
+      "groupName": "repo-law",
+      "minimumReleaseAge": "0 days",
+      "automerge": false
+    }
+  ]
+}
