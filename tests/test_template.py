@@ -78,15 +78,19 @@ def preset() -> dict[str, Any]:
 
 
 def test_renovate_keeps_the_pins_of_repo_law_itself():
-    # repo-law's own renovate.json is the law's preset from its own main, and one rule: a bump in
-    # a file a consumer receives is a fix, so it releases the law, as AGENTS.md types such a change
+    # repo-law's own renovate.json is the law's preset from its own main, and one rule: an action
+    # of the workflows a consumer runs is a fix, so its bump releases the law, as AGENTS.md types
+    # such a change; the docs tools, which a consumer runs through `make docs`, are dependencies,
+    # a fix by config:recommended's convention, and the Python tools of development a chore
     own = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
+    package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
 
     assert own["extends"] == [f"local>{LAW}"]
-    assert [rule["semanticCommitType"] for rule in own["packageRules"]] == ["fix"]
-    received = set(own["packageRules"][0]["matchFileNames"])
-    workflows = {f".github/workflows/{name}.yml" for name in ("scan", "body", "docs", "links")}
-    assert workflows | {"template/**", "src/**"} == received
+    assert [
+        (rule["matchManagers"], rule["semanticCommitType"]) for rule in own["packageRules"]
+    ] == [(["github-actions"], "fix")]
+    assert set(package["dependencies"]) == {"@ls-lint/ls-lint", "markdownlint-cli2"}
+    assert "devDependencies" not in package
 
 
 def test_the_body_of_a_renovate_pull_request_is_its_table():
