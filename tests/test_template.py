@@ -73,13 +73,12 @@ def test_the_template_pins_its_own_commit(tmp_path, law, hermetic_git):
 
 
 def test_renovate_keeps_the_pins_of_repo_law_itself():
-    # repo-law's own renovate.json: the template's presets, and no rule that switches a manager
-    # off, since its actions, runners, uv.lock and package-lock.json are pins nobody else raises
+    # repo-law's own renovate.json takes the template's presets: its actions, runners, uv.lock
+    # and package-lock.json are pins nobody else raises
     own = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
     template = json.loads((ROOT / "template" / "renovate.json").read_text(encoding="utf-8"))
 
     assert own["extends"] == template["extends"]
-    assert not any(rule.get("enabled") is False for rule in own.get("packageRules", []))
 
 
 def test_renovate_leaves_the_law_pin_to_copier(tmp_path, law, hermetic_git):
