@@ -1,20 +1,111 @@
 name: release
 
-# release publishes the package to PyPI when a GitHub release is published, by PyPI's trusted
-# publishing: OIDC, no long-lived token. Two jobs, the shape PyPA documents. build reads the code
-# with contents: read, checks the release's tag is `v` plus the project's version, builds the
-# sdist and the wheel with uv (the Makefile's own target for it alone) and uploads them as an
-# artifact. publish runs in the environment `pypi`, holds id-token: write and nothing else, checks
-# nothing out, downloads the artifact and hands it to pypa/gh-action-pypi-publish, which attaches
-# the attestations by itself. The tag reaches the script through env, never interpolated into it.
+# The merge of a pull request into main is a release, when the pull request's title gives one:
+# the squash subject on main is that title, a Conventional Commit, and git-cliff, pinned in
+# uv.lock and run from its group `release` alone, computes the next SemVer version from the
+# commits since the last tag (cliff.toml: feat a minor, fix and perf a patch, `!` a major; the
+# other types give none). The version is never written in a file: it is the tag, which hatch-vcs
+# reads when the package is built. Five jobs, none holding more than it needs:
+#   version   reads the pushed commit with its history and tags and computes the version; a
+#             version that is already a tag means nothing to release, and the run ends green
+#             with every later job skipped;
+#   tag       creates the tag vX.Y.Z on the pushed commit through the API (contents: write);
+#   build     checks that tag out, builds the sdist and the wheel with uv (the Makefile's own
+#             target for it alone), fails when the version in their names is not the tag's, and
+#             uploads them;
+#   publish   runs in the environment `pypi`, holds id-token: write and nothing else, checks
+#             nothing out, downloads the artifact and hands it to pypa/gh-action-pypi-publish,
+#             which attaches the attestations by itself: PyPI's trusted publishing, no token;
+#   announce  creates the GitHub Release of the tag with git-cliff's text (contents: write),
+#             after publish, so a Release exists only for a version on PyPI.
+# The publication stays in this workflow: a tag or a release made with GITHUB_TOKEN starts no
+# other workflow. A failed build, publish or announce is re-run with "Re-run failed jobs"; the
+# tag, which the ruleset keeps from moving, stays. A run is never cancelled, and a second waits
+# for the first. Every value reaches a script through env, never interpolated into it.
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions: {}
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.cliff.outputs.release }}
+      version: ${{ steps.cliff.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: uv, pinned by version and checksum
+        run: |
+          make .tools/uv
+          echo "$PWD/.tools" >> "$GITHUB_PATH"
+      - name: the version, and whether it is already a tag
+        id: cliff
+        env:
+          BASE: .
+          CONFIG: cliff.toml
+        run: |
+          set -euo pipefail
+          version="$(uv run --locked --only-group release git-cliff \
+            --config "$CONFIG" --repository "$BASE" --bumped-version)"
+          if [ -z "$version" ]; then
+            echo "release: git-cliff printed no version" >&2
+            exit 1
+          fi
+          if git -C "$BASE" rev-parse --quiet --verify "refs/tags/$version" > /dev/null; then
+            echo "release: $version is already a tag, nothing to release"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release: $version"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  tag:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: the tag on the pushed commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release: $VERSION is not a version vX.Y.Z" >&2
+            exit 1
+          fi
+          if existing="$(gh api "repos/$REPO/git/ref/tags/$VERSION" --jq .object.sha 2> /dev/null)"; then
+            if [ "$existing" != "$SHA" ]; then
+              echo "release: the tag $VERSION is on another commit" >&2
+              exit 1
+            fi
+            echo "release: the tag $VERSION is already on the pushed commit"
+          else
+            gh api --method POST "repos/$REPO/git/refs" \
+              -f "ref=refs/tags/$VERSION" -f "sha=$SHA" > /dev/null
+            echo "release: created the tag $VERSION"
+          fi
+
   build:
+    needs: [version, tag]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -22,20 +113,43 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ needs.version.outputs.version }}
+          fetch-depth: 0
           persist-credentials: false
-      - name: the tag of the release is v plus the version of the project
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)"
-          if [ -z "$version" ] || [ "$TAG" != "v$version" ]; then
-            echo "release: the tag $TAG is not v plus the version of the project, $version" >&2
-            exit 1
-          fi
       - name: uv, pinned by version and checksum
         run: make .tools/uv
       - name: the sdist and the wheel
         run: .tools/uv build --out-dir dist
+      - name: the version in their names is the tag
+        id: names
+        env:
+          TAG: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release: $TAG is not a tag vX.Y.Z" >&2
+            exit 1
+          fi
+          version="${TAG#v}"
+          shopt -s nullglob
+          found=(dist/*)
+          sdists=(dist/*.tar.gz)
+          wheels=(dist/*.whl)
+          if [ "${#found[@]}" -ne 2 ] || [ "${#sdists[@]}" -ne 1 ] || [ "${#wheels[@]}" -ne 1 ]; then
+            echo "release: dist holds not exactly one sdist and one wheel: ${found[*]}" >&2
+            exit 1
+          fi
+          if [ "${sdists[0]}" != "dist/repo_law-$version.tar.gz" ]; then
+            echo "release: ${sdists[0]} is not the sdist of $TAG" >&2
+            exit 1
+          fi
+          case "${wheels[0]}" in
+            "dist/repo_law-$version-"*.whl) ;;
+            *)
+              echo "release: ${wheels[0]} is not the wheel of $TAG" >&2
+              exit 1
+              ;;
+          esac
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -55,3 +169,34 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  announce:
+    needs: [version, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.version.outputs.version }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: uv, pinned by version and checksum
+        run: |
+          make .tools/uv
+          echo "$PWD/.tools" >> "$GITHUB_PATH"
+      - name: the GitHub Release of the tag, with git-cliff's text
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            echo "release: $VERSION already has a GitHub Release"
+            exit 0
+          fi
+          uv run --locked --only-group release git-cliff --config cliff.toml --latest --strip all \
+            > "$RUNNER_TEMP/notes.md"
+          gh release create "$VERSION" --verify-tag --title "$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"

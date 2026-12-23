@@ -1,6 +1,6 @@
 [project]
 name = "repo-law"
-version = "1.1.0"
+dynamic = ["version"]
 description = "The shared law of a set of repositories: the rules that are code."
 readme = "README.md"
 license = "MIT"
@@ -8,11 +8,24 @@ requires-python = ">=3.12"
 dependencies = []
 
 [dependency-groups]
-dev = ["copier", "mypy", "pytest", "ruff", "zizmor"]
+dev = [{ include-group = "release" }, "copier", "mypy", "pytest", "ruff", "zizmor"]
+# git-cliff computes the version of a release and its text; the jobs that release install this
+# group alone.
+release = ["git-cliff==2.14.2"]
 
 [build-system]
-requires = ["hatchling"]
+# The version of the package is the tag it is built from (hatch-vcs). The three pins fix the
+# top level; their own dependencies stay ranges.
+requires = ["hatchling==1.33.0", "hatch-vcs==0.5.0", "setuptools-scm==10.3.4"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+
+# a tree with no tag or no git (a shallow clone, an sdist) still builds; `release.yml` refuses to
+# publish a version that is not its tag's
+[tool.hatch.version.raw-options]
+fallback_version = "0.0.0"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/repo_law"]
