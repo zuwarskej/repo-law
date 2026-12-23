@@ -25,8 +25,8 @@ Status: being built; the package is published to PyPI from `v1.1.0`.
   config. Each module also runs as a script with the standard library alone,
   `python3 -I src/repo_law/<module>.py`:
   - `pr_rule` — the title a Conventional Commit that fits on `main` with the " (#N)" a squash
-    appends, the body no line over 100 bytes, at most 4000 bytes, and no home or temporary
-    directory of a host;
+    appends, the body no line over 100 bytes, at most 4000 bytes, no home or temporary directory
+    of a host, and no line of AI attribution;
   - `adr_guard` — against a base: the body of an accepted ADR does not change, only its status
     and an added `Amended by ADR NNNN:` header line, where NNNN is itself accepted, so a draft
     never amends a decision; an accepted ADR is not removed; a supersede is recorded on both

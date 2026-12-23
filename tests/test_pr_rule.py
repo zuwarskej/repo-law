@@ -84,6 +84,23 @@ def test_a_line_is_measured_in_bytes(tmp_path):
     assert rule("--body", body(tmp_path, wide(100) + "\r\n")).returncode == 0
 
 
+def test_ai_attribution_is_a_finding(tmp_path):
+    """a line that starts with a form of AI attribution is a finding, in any case"""
+    for line in (
+        "Co-authored-by: someone <someone@example.com>",
+        "co-AUTHORED-by: someone",
+        "Claude-Session: abc",
+        "Generated with [Claude Code]",
+        "\U0001f916 Generated with [Claude Code](https://example.com)",
+    ):
+        done = rule("--body", body(tmp_path, f"first\n\n{line}\n"))
+        assert (done.returncode, done.stdout) == (1, "body.md:3  [attribution]\n"), line
+
+    # the words inside a sentence are not attribution
+    sentence = "a line that names co-authored-by: in it\n"
+    assert rule("--body", body(tmp_path, sentence)).returncode == 0
+
+
 def test_one_word_cannot_be_wrapped(tmp_path):
     """one word cannot be wrapped, with or without a list marker"""
     for text in ("w" * 120, "- " + "w" * 120, "* " + "w" * 120, "   " + "w" * 120):
