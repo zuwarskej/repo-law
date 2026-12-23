@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "packageRules": [
+    {
+      "description": "repo-law's workflows are pinned by the template's own commit: copier raises that pin with the rest of the law's files, so Renovate leaves it alone",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["zuwarskej/repo-law"],
+      "enabled": false
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+name: scan
+
+# scan reads every commit of a pull request with gitleaks, pinned by version and checksum: the
+# secrets a change carries in any of its commits, not only in its last tree. The rules are
+# repo-law's gitleaks.toml, from repo-law's checkout at the commit of this workflow, and nothing
+# the pull request carries can soften them: gitleaks is given that file with --config, so a
+# .gitleaks.toml of the code is never read; the source it reads is the code's .git, and the ignore
+# file it looks for sits in an empty directory, so no .gitleaksignore applies; a gitleaks:allow
+# comment counts for nothing (--ignore-gitleaks-allow); and no GITLEAKS_CONFIG variable is set.
+# The range comes from the event through env, never interpolated into the script.
+#
+# A finding is printed redacted, by commit, file and line. A red run is a message to the author
+# and the merging human; whether the check is required is the decision of the ruleset.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: repo-law, at the commit of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: law
+          persist-credentials: false
+      - name: the code of the pull request, with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: code
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks, pinned by version and checksum
+        env:
+          GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          d="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$d"
+          curl -fsSL -o "$d/gitleaks.tar.gz" "$GITLEAKS_URL"
+          echo "$GITLEAKS_SHA256  $d/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$d/gitleaks.tar.gz" -C "$d" gitleaks
+      - name: the commits of the pull request hold no secret (gitleaks)
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # gitleaks reads a range git cannot resolve as no commit and passes: count it first
+          if ! n="$(git -C code rev-list --count "$BASE..$HEAD")" || [ "$n" -eq 0 ]; then
+            echo "scan: the range $BASE..$HEAD names no commit here, so nothing was scanned" >&2
+            exit 2
+          fi
+          none="$(mktemp -d "$RUNNER_TEMP/no-ignore.XXXXXX")"
+          rc=0
+          "$RUNNER_TEMP/gitleaks/gitleaks" git --no-banner --no-color --redact --exit-code 7 \
+            --config law/gitleaks.toml --gitleaks-ignore-path "$none" --ignore-gitleaks-allow \
+            --log-opts="$BASE..$HEAD" code/.git || rc=$?
+          case "$rc" in
+            0) ;;
+            7) echo "scan: gitleaks found a secret in a commit of this pull request" >&2; exit 1 ;;
+            *) echo "scan: gitleaks did not run (exit $rc), so nothing was scanned" >&2; exit 2 ;;
+          esac

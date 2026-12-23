@@ -1,0 +1,20 @@
+# The template of a repository under the law. copier lays the law's files — the workflow that
+# calls repo-law's four workflows by repo-law's own commit, the issue form, renovate.json and the
+# ADR template — and raises them with the rest of the template on `copier update`. The seeds,
+# written once, are the repository's own from then on: a later copy or update leaves them as
+# they are. No tasks and no migrations: copier runs no command of the template.
+_subdirectory: template
+_skip_if_exists:
+  - AGENTS.md
+  - CLAUDE.md
+  - README.md
+  - docs/architecture/map.md
+
+name:
+  type: str
+  help: The repository's name, the heading of its README.md and AGENTS.md.
+
+map:
+  type: str
+  default: docs/architecture/map.md
+  help: The path of the map, what exists now in the repository, linked from AGENTS.md.

@@ -1,0 +1,60 @@
+name: links
+
+# links reads the external links (http and https) of every Markdown file the caller's repository
+# tracks, through repo-law's `links` target: lychee, pinned by version and checksum, with
+# repo-law's lychee.toml, run from outside the code, so a .lycheeignore or lychee.toml of the
+# code does not apply. An external link breaks on its own, whatever a pull request does, so this
+# is never a check of a pull request: a caller runs it on a schedule. A broken link opens one
+# issue, or updates the one still open, and the run is red.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # the code and repo-law, checked out
+      issues: write # one issue opened, or updated, for the broken links
+    timeout-minutes: 15
+    steps:
+      - name: repo-law, at the commit of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: law
+          persist-credentials: false
+      - name: the code of the default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: code
+          persist-credentials: false
+      - name: lychee, pinned by version and checksum
+        run: make -C law .tools/lychee
+      - name: the external links hold; a broken one opens or updates one issue
+        env:
+          # lychee reads GitHub's links with the token, so it is not throttled as a stranger
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          report="$RUNNER_TEMP/links.md"
+          rc=0
+          FILES="$(git -C code ls-files -- '*.md')" \
+            make -C law links TREE="$GITHUB_WORKSPACE/code" REPORT="$report" || rc=$?
+          [ "$rc" -eq 0 ] && exit 0
+          [ -s "$report" ] || { echo "links: lychee did not run (exit $rc)" >&2; exit 2; }
+          title="Broken external links"
+          body="$RUNNER_TEMP/issue.md"
+          head -c 60000 "$report" > "$body"
+          n="$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | first | .number // empty")"
+          if [ -n "$n" ]; then
+            gh issue edit "$n" --body-file "$body"
+          else
+            gh issue create --title "$title" --body-file "$body"
+          fi
+          exit 1

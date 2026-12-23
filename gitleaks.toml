@@ -1,0 +1,52 @@
+# The rules of the law's secret scan: gitleaks' default rules and the rules of ours that gitleaks
+# does not have. The workflow `scan` hands gitleaks this file with --config from repo-law's
+# checkout; a config, an ignore file or an inline allow carried by the content it scans does not
+# apply.
+
+[extend]
+useDefault = true
+
+# GitHub's stateless installation token, `ghs_<app id>_<JWT>`, the token GitHub issues to a run:
+# `github-app-token` reads only the legacy form, `ghs_` and 36 characters, and `jwt` needs a
+# boundary the `_` before the JWT is not. The 8-character floor keeps a stub out.
+[[rules]]
+id = "gh-stateless-token"
+description = "a GitHub stateless installation token"
+regex = '''\bghs_[0-9]+_[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}'''
+keywords = ["ghs_"]
+
+# The client key of a kubeconfig, a value and not a mention of the key in prose.
+[[rules]]
+id = "kubeconfig-key"
+description = "the client key of a kubeconfig"
+regex = '''client-key-data[ \t]*:[ \t]*[A-Za-z0-9+/=]{20,}'''
+keywords = ["client-key-data"]
+
+# A URL that carries a password: no default rule reads one. A password that is a reference —
+# `${NAME}` or `$NAME`, filled in where the URL is used — is not a secret, and a literal one is.
+[[rules]]
+id = "url-with-creds"
+description = "a URL that carries a password"
+regex = '''[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:@]+:[^\s/@]+@'''
+keywords = ["://"]
+
+[[rules.allowlists]]
+description = "a password that is a reference"
+regexTarget = "match"
+regexes = ['''^[a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:@]+:\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)@$''']
+
+# The header of a private key on its own: `private-key` reads a whole block, header to footer, and
+# reports a whole key a second time under its own id.
+[[rules]]
+id = "private-key-header"
+description = "the header of a private key"
+regex = '''-----BEGIN [A-Z ]*PRIVATE KEY-----'''
+keywords = ["private key-----"]
+
+# Vendor keys in the forms the default rules miss (a shorter OpenAI or Anthropic key, a SendGrid
+# key under 66 characters); a key a default rule reads is a finding under both ids.
+[[rules]]
+id = "vendor-token"
+description = "a vendor's API key"
+regex = '''\b(?:sk-(?:proj|live|ant)-[A-Za-z0-9_-]{16,}|sk_live_[A-Za-z0-9]{16,}|npm_[A-Za-z0-9]{36}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,})'''
+keywords = ["sk-proj-", "sk-live-", "sk-ant-", "sk_live_", "npm_", "sg."]

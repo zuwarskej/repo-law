@@ -7,28 +7,86 @@ Status: being built; the first release is `v1.0.0`.
 
 ## What it holds
 
-- **Reusable workflows** in `.github/workflows/`:
+- **Four reusable workflows** in `.github/workflows/`, each `on: workflow_call` with no input.
+  Each checks repo-law out at its own commit (`job.workflow_repository`, `job.workflow_sha`) into
+  `law/`, and the caller's code into `code/`, so its config comes from repo-law and never from the
+  pull request:
   - `scan.yml` — gitleaks over every commit of a pull request, with this repository's
-    `gitleaks.toml`;
-  - `body.yml` — the pull request's title and body, by the rule in `repo_law.pr_rule`;
-  - `docs.yml` — markdownlint-cli2, ls-lint, lychee and `repo-law adr-guard`.
+    `gitleaks.toml`; no `.gitleaksignore` and no `gitleaks:allow` of the code applies;
+  - `body.yml` — the pull request's title and description, by `pr_rule.py`, and gitleaks for
+    token shapes;
+  - `docs.yml` — the files the pull request adds or modifies (under `docs/adr/`, only the added
+    ones), through the `docs` target below, then `adr_guard.py` against the base;
+  - `links.yml` — the external links of every tracked Markdown file, for a schedule: a broken
+    link opens or updates one issue. It is never a check of a pull request.
+- **A Python package**, `repo_law`, the two rules that are code. Each module also runs as a
+  script with the standard library alone, `python3 -I src/repo_law/<module>.py`:
+  - `pr_rule` — the title a Conventional Commit that fits on `main` with the " (#N)" a squash
+    appends, the body no line over 72 bytes, at most 4000 bytes, and no home or temporary
+    directory of a host;
+  - `adr_guard` — against a base: the body of an accepted ADR does not change, only its status
+    and an added `Amended by ADR NNNN:` header line, where NNNN is itself accepted, so a draft
+    never amends a decision; an accepted ADR is not removed; a supersede is recorded on both
+    sides; a new or changed ADR has a known status.
+- **The configs of the docs tools** — `.markdownlint-cli2.yaml`, `.ls-lint.yml`, `lychee.toml` —
+  and `gitleaks.toml`. None selects or ignores a path.
+- **A copier template** in `template/`: the law's files of a repository, and its seeds.
 
-  Each brings its own config from this repository; a config in the pull request's tree does not
-  apply.
-- **A Python package**, `repo_law`: the two rules that are code — `pr_rule` and `adr_guard`.
-- **A copier template** in `template/`: the law's files of a new repository.
+## The `docs` target
+
+Each docs tool runs in one place, the target `docs` of this repository's Makefile, for this
+repository's gates and for `docs.yml` alike:
+
+```sh
+make -C <repo-law> docs TREE=<checked tree> FILES="<paths relative to it>"
+```
+
+It runs markdownlint-cli2 and ls-lint from this repository's `node_modules` (installed by
+`npm ci --ignore-scripts` when absent) and lychee `--offline` (links inside the tree), each with
+its config from this repository, over the files given, from outside the checked tree: a
+`.markdownlint*`, `.ls-lint.yml`, `.lycheeignore` or `lychee.toml` in the checked tree does not
+apply. A file not given is not read, so there is no list of exceptions: an old file is fixed when
+a pull request modifies it, or carries an inline `<!-- markdownlint-disable … -->` the review
+sees.
 
 ## How a repository uses it
 
-Call the workflows by a full commit sha, with the release as a comment, so a bot can raise it:
+Lay the template with copier, and raise it with `copier update`:
+
+```sh
+copier copy --vcs-ref v1.0.0 gh:zuwarskej/repo-law <repository>
+```
+
+The template asks for the repository's `name` and the path of its `map`. It lays
+`.github/workflows/law.yml`, which calls the four workflows by repo-law's own commit with the
+release as a comment, an issue form, `renovate.json` and `docs/adr/0000-template.md`; and it seeds
+`AGENTS.md`, `CLAUDE.md`, `README.md` and `docs/architecture/map.md`, which a later copy or update
+leaves as they are. It has no tasks and no migrations. Renovate leaves the pin of repo-law to
+copier and raises every other action:
 
 ```yaml
 jobs:
   scan:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
     uses: zuwarskej/repo-law/.github/workflows/scan.yml@<sha> # v1.0.0
 ```
 
-Releases are tags `vX.Y.Z`; a tag is never moved or deleted.
+`law.yml` runs on every action of a pull request, `edited` included, and on a weekly schedule,
+which runs `links` alone. Releases are tags `vX.Y.Z`; a tag is never moved or deleted.
+
+## Working on it
+
+- `make verify` — ruff, mypy (strict), zizmor, actionlint, and the `docs` target over the files
+  git tracks.
+- `make test` — `node_modules`, then pytest.
+
+Python 3.12 or newer with uv, and Node 22 or newer with npm (CI sets up Node 22 in every job
+that runs the npm tools). On the host lychee and actionlint are the binaries on PATH, and a
+missing one fails the gate; in CI, `make tools` fetches them from their own releases, and uv as
+its PyPI wheel, by version and sha256. actionlint ignores one message, in
+`.github/actionlint.yaml`, until it knows `job.workflow_repository` and `job.workflow_sha`.
 
 ## License
 

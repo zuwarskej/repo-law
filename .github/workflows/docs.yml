@@ -1,0 +1,62 @@
+name: docs
+
+# docs holds the files a pull request adds or modifies to the law's form, then its decision
+# records to their rules. The form is repo-law's `docs` target, from repo-law's checkout at the
+# commit of this workflow: markdownlint-cli2, ls-lint and lychee --offline, each with repo-law's
+# config, run from outside the code, so a config the pull request carries does not apply. A file
+# the pull request does not add or modify is not read, so an old file is fixed when it is
+# changed, and no list of exceptions exists. Under docs/adr/ only an added file is read: an
+# accepted record may change only its status, which adr_guard holds against the base. External
+# links fail on their own, whatever a pull request does, so they are links.yml's, on a schedule.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: repo-law, at the commit of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: law
+          persist-credentials: false
+      - name: the code of the pull request, with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the selection and adr_guard diff against the base, so the history has to reach it
+          path: code
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Node 22, for the npm tools (markdownlint-cli2 needs 22 or newer)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: lychee, pinned by version and checksum
+        run: make -C law .tools/lychee
+      - id: select
+        name: the files the pull request adds or modifies
+        working-directory: code
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # a rename is read as the file it adds; under docs/adr/ only an added file is read
+          {
+            git diff --name-only --no-renames --diff-filter=AM "$BASE...$HEAD" -- . ':(exclude)docs/adr/'
+            git diff --name-only --no-renames --diff-filter=A "$BASE...$HEAD" -- docs/adr/
+          } | tee "$RUNNER_TEMP/docs-files"
+      - name: the files hold the law's form (repo-law's docs target)
+        run: FILES="$(cat "$RUNNER_TEMP/docs-files")" make -C law docs TREE="$GITHUB_WORKSPACE/code"
+      - name: the decision records hold (adr_guard)
+        if: ${{ !cancelled() }}
+        working-directory: code
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: python3 -I "$GITHUB_WORKSPACE/law/src/repo_law/adr_guard.py" "$BASE"
