@@ -1,7 +1,8 @@
 # git-cliff's config for the release of this repository: the version of a release and its text,
 # from the Conventional Commits on `main`. The squash subject there is the pull request's title,
 # so the title decides the bump: feat gives a minor, fix and perf a patch, a `!` or a
-# `BREAKING CHANGE` a major; every other type is skipped and gives no release. No CHANGELOG.md is
+# `BREAKING CHANGE` a major, whatever the type (`protect_breaking_commits` keeps a skipped
+# type's breaking commit); every other commit of a skipped type gives no release. No CHANGELOG.md is
 # committed: the body of a release is git-cliff's text for it.
 
 [changelog]
@@ -23,7 +24,7 @@ trim = true
 conventional_commits = true
 filter_unconventional = true
 split_commits = false
-protect_breaking_commits = false
+protect_breaking_commits = true
 filter_commits = false
 topo_order = false
 sort_commits = "oldest"
