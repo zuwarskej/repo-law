@@ -32,9 +32,11 @@ UV_VERSION := 0.13.13
 UV_URL := https://files.pythonhosted.org/packages/98/42/8826fee580a06e9f8dff54ea832cd742f802f1d0e8e8472b3326b2b487ef/uv-0.13.13-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
 UV_SHA256 := 282acd989aab172885143c209d8ecf3b5cce1d38a8756f243567853039f26dde
 LYCHEE_VERSION := 0.24.2
-LYCHEE_URL := https://files.pythonhosted.org/packages/c3/68/d5dc9c0029c2ebf72012d19a2698534e70032d2fe9cb76db84bd35e533a3/lychee_bin-0.24.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
-LYCHEE_SHA256 := 5a7f41c25e25135a24c5ebfb49b8293c6513a0475d42ba860898754888c996f4
+LYCHEE_URL := https://github.com/lycheeverse/lychee/releases/download/lychee-v$(LYCHEE_VERSION)/lychee-x86_64-unknown-linux-gnu.tar.gz
+LYCHEE_SHA256 := 1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
 ACTIONLINT_VERSION := 1.7.12
+ACTIONLINT_URL := https://github.com/rhysd/actionlint/releases/download/v$(ACTIONLINT_VERSION)/actionlint_$(ACTIONLINT_VERSION)_linux_amd64.tar.gz
+ACTIONLINT_SHA256 := 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
 
 # The files given, checked to be files of the tree, as the array `files`; the shell stops when
 # none is given, since ls-lint given no file reads the whole tree. One logical line: make joins
@@ -106,19 +108,23 @@ $(TOOLS)/.linux:
 	@[ "$$(uname -s)-$$(uname -m)" = Linux-x86_64 ] || { echo "tools: CI's binaries are Linux x86-64; on the host use the binaries on PATH" >&2; exit 2; }
 	mkdir -p "$(TOOLS)" && touch "$@"
 
-# A wheel from PyPI, by version and sha256, holds the binary under <name>-<version>.data/scripts/.
+# uv: its wheel from PyPI, by version and sha256, holds the binary under uv-<version>.data/scripts/.
 $(TOOLS)/uv: $(TOOLS)/.linux
 	curl -fsSL -o "$@.whl" "$(UV_URL)"
 	echo "$(UV_SHA256)  $@.whl" | sha256sum -c -
 	unzip -p "$@.whl" "uv-$(UV_VERSION).data/scripts/uv" > "$@.part"
 	chmod +x "$@.part" && mv "$@.part" "$@" && rm "$@.whl"
 
+# lychee and actionlint: the archive of their own release, by version and sha256, as scan.yml
+# fetches gitleaks; the binary is the member of that name, and an archive without it fails.
 $(TOOLS)/lychee: $(TOOLS)/.linux
-	curl -fsSL -o "$@.whl" "$(LYCHEE_URL)"
-	echo "$(LYCHEE_SHA256)  $@.whl" | sha256sum -c -
-	unzip -p "$@.whl" "lychee_bin-$(LYCHEE_VERSION).data/scripts/lychee" > "$@.part"
-	chmod +x "$@.part" && mv "$@.part" "$@" && rm "$@.whl"
+	curl -fsSL -o "$@.tar.gz" "$(LYCHEE_URL)"
+	echo "$(LYCHEE_SHA256)  $@.tar.gz" | sha256sum -c -
+	tar -xzOf "$@.tar.gz" lychee > "$@.part"
+	chmod +x "$@.part" && mv "$@.part" "$@" && rm "$@.tar.gz"
 
-# Built from its module by version; go checks the module against Go's checksum database.
 $(TOOLS)/actionlint: $(TOOLS)/.linux
-	GOBIN="$(TOOLS)" go install "github.com/rhysd/actionlint/cmd/actionlint@v$(ACTIONLINT_VERSION)"
+	curl -fsSL -o "$@.tar.gz" "$(ACTIONLINT_URL)"
+	echo "$(ACTIONLINT_SHA256)  $@.tar.gz" | sha256sum -c -
+	tar -xzOf "$@.tar.gz" actionlint > "$@.part"
+	chmod +x "$@.part" && mv "$@.part" "$@" && rm "$@.tar.gz"

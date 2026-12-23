@@ -14,8 +14,8 @@ what main must carry:
   editor stores CRLF) not counted; at most 4000 bytes; no line that names a home or temporary
   directory of a host (/Users/, /home/, /private/var/, /var/folders/). An empty body passes.
 
-Token shapes are not read here: gitleaks reads the body, in CI's job `body` and in the judge of
-a run. Each finding is one line in the scan's form, never the text:
+Token shapes are not read here: gitleaks reads the body, in CI's job `body` and wherever else a
+pull request is held to this rule. Each finding is one line in the scan's form, never the text:
 
     title  [grammar]        not a Conventional Commit on one line
     title  [length]         over LIMIT bytes with its suffix

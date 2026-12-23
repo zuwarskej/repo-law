@@ -21,6 +21,7 @@ from support import ROOT, docs, git, write
 WORKFLOWS = ROOT / ".github" / "workflows"
 REUSABLE = ("scan", "body", "docs", "links")
 CHECKOUT = re.compile(r"actions/checkout@[0-9a-f]{40}")
+SETUP_NODE = "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
 IGNORE = 'property "workflow_(repository|sha)" is not defined'
 
 
@@ -54,15 +55,16 @@ def test_each_workflow_brings_its_config(name):
     # called, never triggered; no input
     assert triggers(data) == {"workflow_call": None}
 
-    # only actions/checkout, pinned by full sha with its version: no action runs a docs tool
+    # only actions/checkout and actions/setup-node, pinned by full sha with its version: no
+    # action runs a docs tool
     uses = [step["uses"] for step in steps(data) if "uses" in step]
-    assert uses and all(CHECKOUT.fullmatch(each) for each in uses), uses
+    assert uses and all(CHECKOUT.fullmatch(each) or each == SETUP_NODE for each in uses), uses
     for line in text.splitlines():
         if "uses:" in line:
             assert re.search(r"@[0-9a-f]{40} # v\d+\.\d+\.\d+$", line), line
 
     # repo-law at the commit of this workflow, in a directory of its own
-    checkouts = [step for step in steps(data) if "uses" in step]
+    checkouts = [step for step in steps(data) if CHECKOUT.fullmatch(step.get("uses", ""))]
     law = [s for s in checkouts if s["with"].get("repository") == "${{ job.workflow_repository }}"]
     assert len(law) == 1, law
     assert law[0]["with"]["ref"] == "${{ job.workflow_sha }}"
@@ -92,6 +94,45 @@ def test_each_workflow_brings_its_config(name):
         assert 'python3 -I "$GITHUB_WORKSPACE/law/src/repo_law/adr_guard.py" "$BASE"' in scripts
     if name == "links":
         assert 'make -C law links TREE="$GITHUB_WORKSPACE/code"' in scripts
+
+
+# ---- Node for the npm tools ------------------------------------------------------------------
+
+# markdownlint-cli2 0.25 needs Node 22 or newer, set up by SETUP_NODE; the runner's default
+# Node is never assumed
+NPM_TARGETS = ("docs", "verify", "test", "node_modules")
+MAKE = re.compile(r"\bmake\b([^\n]*)")
+
+
+def needs_node(script: str) -> bool:
+    """A script runs `npm ci`, or a make target of repo-law that installs `node_modules`."""
+    if re.search(r"\bnpm ci\b", script):
+        return True
+    for args in MAKE.findall(script):
+        words = re.split(r"\s+", args.strip())
+        if any(word in NPM_TARGETS for word in words):
+            return True
+    return False
+
+
+def test_every_npm_job_sets_up_node_22():
+    jobs = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+            each = job.get("steps", [])
+            first = next(
+                (i for i, step in enumerate(each) if needs_node(step.get("run", ""))), None
+            )
+            if first is None:
+                continue
+            jobs.append(f"{path.name}:{name}")
+            node = [(i, step) for i, step in enumerate(each) if step.get("uses") == SETUP_NODE]
+            assert len(node) == 1, f"{path.name}:{name} does not set up Node with {SETUP_NODE}"
+            i, step = node[0]
+            assert i < first, f"{path.name}:{name} sets up Node after it needs it"
+            assert step["with"] == {"node-version": 22, "package-manager-cache": False}, step
+    # the jobs that need Node are found, so the check cannot pass on none
+    assert {"ci.yml:verify", "ci.yml:test", "docs.yml:docs"} <= set(jobs), jobs
 
 
 # ---- the docs check what a pull request adds -------------------------------------------------
