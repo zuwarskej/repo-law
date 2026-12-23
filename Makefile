@@ -120,7 +120,7 @@ $(TOOLS)/uv: $(TOOLS)/.linux
 $(TOOLS)/lychee: $(TOOLS)/.linux
 	curl -fsSL -o "$@.tar.gz" "$(LYCHEE_URL)"
 	echo "$(LYCHEE_SHA256)  $@.tar.gz" | sha256sum -c -
-	tar -xzOf "$@.tar.gz" lychee > "$@.part"
+	tar -xzOf "$@.tar.gz" lychee-x86_64-unknown-linux-gnu/lychee > "$@.part"
 	chmod +x "$@.part" && mv "$@.part" "$@" && rm "$@.tar.gz"
 
 $(TOOLS)/actionlint: $(TOOLS)/.linux
