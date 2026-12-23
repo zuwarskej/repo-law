@@ -34,5 +34,8 @@ version and sha256.
 - `.github/actionlint.yaml` holds one ignore, for `job.workflow_repository` and
   `job.workflow_sha`, until actionlint knows them.
 - The template has no copier tasks and no migrations; it renders only its `*.jinja` files.
-- A release is a tag `vX.Y.Z`, never moved or deleted, and its publication to PyPI by
-  `release.yml`, by trusted publishing, once the tag is `v` plus the version of `pyproject.toml`.
+- A release is the merge into `main` of a pull request whose title gives one, never a tag by
+  hand: git-cliff, pinned in `uv.lock`, computes the version from the Conventional Commits
+  (`cliff.toml`), `release.yml` tags the pushed commit and publishes to PyPI by trusted
+  publishing, and the version of the package is that tag (hatch-vcs), written in no file. A tag
+  `vX.Y.Z` is never moved or deleted.

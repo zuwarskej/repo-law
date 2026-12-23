@@ -1,7 +1,8 @@
 name: ci
 
 # repo-law's own checks: its gates, `make verify` and `make test`, and the three pull-request
-# workflows of the law called on this repository, so a change to the law is judged by itself.
+# workflows of the law called on this repository, so a change to the law is judged by itself, and
+# the candidate: the release the pull request makes when merged, which is information only.
 # The job `ci` is the one check a ruleset requires: it passes when every other job passed or
 # was skipped. scan, body and docs are called by path, `./.github/workflows/`, the form actionlint
 # reads; zizmor's hint toward the newer `$/` form is set aside on those lines.
@@ -74,9 +75,58 @@ jobs:
       contents: read
     uses: ./.github/workflows/docs.yml # zizmor: ignore[self-repository]
 
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # the pull request's head, which brings the tool and cliff.toml, so a pull request that
+      # changes them is judged by its own; and beside it the base with its history and tags
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          path: base
+          fetch-depth: 0
+          persist-credentials: false
+      - name: uv, pinned by version and checksum
+        working-directory: head
+        run: |
+          make .tools/uv
+          echo "$PWD/.tools" >> "$GITHUB_PATH"
+      # information, not a gate: it passes either way and fails only when git-cliff cannot run.
+      # The squash lands the title, so the title decides; the pull request's commits never count.
+      - name: the release this pull request makes when merged
+        id: cliff
+        working-directory: head
+        env:
+          BASE: ${{ github.workspace }}/base
+          CONFIG: cliff.toml
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          version="$(uv run --locked --only-group release git-cliff \
+            --config "$CONFIG" --repository "$BASE" --bumped-version --with-commit="$TITLE")"
+          if [ -z "$version" ]; then
+            echo "candidate: git-cliff printed no version" >&2
+            exit 1
+          fi
+          if git -C "$BASE" rev-parse --quiet --verify "refs/tags/$version" > /dev/null; then
+            message="this pull request releases nothing"
+          else
+            message="this pull request releases $version"
+          fi
+          echo "$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+
   ci:
     if: always()
-    needs: [verify, test, scan, body, docs]
+    needs: [verify, test, scan, body, docs, candidate]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}

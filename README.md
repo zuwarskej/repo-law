@@ -79,9 +79,25 @@ jobs:
 ```
 
 `law.yml` runs on every action of a pull request, `edited` included, and on a weekly schedule,
-which runs `links` alone. Releases are tags `vX.Y.Z`; a tag is never moved or deleted. Publishing
-a release runs `release.yml`, which checks the tag is `v` plus the version in `pyproject.toml`,
-builds the sdist and the wheel, and uploads them to PyPI by trusted publishing (OIDC, no token).
+which runs `links` alone.
+
+## Releases
+
+A pull request is the candidate of a release and the merge into `main` is the release: linear,
+trunk-based, SemVer 2.0. The squash subject on `main` is the pull request's title, so the title
+decides the bump, and git-cliff computes the version from it and the Conventional Commits before
+it (`cliff.toml`, pinned in `uv.lock`):
+
+- `feat` gives a minor, `fix` and `perf` a patch, a `!` or a `BREAKING CHANGE` a major;
+- `docs`, `chore`, `ci`, `test`, `style`, `build` and `refactor` give no release.
+
+The job `candidate` of `ci.yml` writes to a pull request's summary either "this pull request
+releases vX.Y.Z" or "this pull request releases nothing"; it is information and never fails a
+pull request. When the merge lands, `release.yml` tags the commit `vX.Y.Z`, builds the sdist and
+the wheel, uploads them to PyPI by trusted publishing (OIDC, no token) and creates the GitHub
+Release of the tag with git-cliff's text. The version of the package is that tag (hatch-vcs): no
+file holds it, no `CHANGELOG.md` is committed, and a tag is never moved or deleted. A tag is never
+made by hand.
 
 ## Working on it
 
