@@ -2,11 +2,14 @@ name: scan
 
 # scan reads every commit of a pull request with gitleaks, pinned by version and checksum: the
 # secrets a change carries in any of its commits, not only in its last tree. The rules are
-# repo-law's gitleaks.toml, from repo-law's checkout at the commit of this workflow, and nothing
-# the pull request carries can soften them: gitleaks is given that file with --config, so a
-# .gitleaks.toml of the code is never read; the source it reads is the code's .git, and the ignore
-# file it looks for sits in an empty directory, so no .gitleaksignore applies; a gitleaks:allow
-# comment counts for nothing (--ignore-gitleaks-allow); and no GITLEAKS_CONFIG variable is set.
+# repo-law's src/repo_law/gitleaks.toml, from repo-law's checkout at the commit of this workflow,
+# and nothing the pull request carries can soften them: gitleaks is given that file with
+# --config, so a .gitleaks.toml of the code is never read; the source it reads is the code's .git;
+# a gitleaks:allow comment counts for nothing (--ignore-gitleaks-allow); and no GITLEAKS_CONFIG
+# variable is set. An exception counts when it was committed before the content it settles: the
+# ignore file is the .gitleaksignore of the pull request's base, read from the code's history and
+# written outside both checkouts, and the one the pull request carries never applies; with none at
+# the base, the file handed to gitleaks has no entry.
 # The range comes from the event through env, never interpolated into the script.
 #
 # A finding is printed redacted, by commit, file and line. A red run is a message to the author
@@ -55,10 +58,16 @@ jobs:
             echo "scan: the range $BASE..$HEAD names no commit here, so nothing was scanned" >&2
             exit 2
           fi
-          none="$(mktemp -d "$RUNNER_TEMP/no-ignore.XXXXXX")"
+          ignore="$(mktemp "$RUNNER_TEMP/base-ignore.XXXXXX")"
+          if git -C code cat-file -e "$BASE:.gitleaksignore" 2> /dev/null; then
+            git -C code show "$BASE:.gitleaksignore" > "$ignore"
+          else
+            : > "$ignore"
+          fi
           rc=0
           "$RUNNER_TEMP/gitleaks/gitleaks" git --no-banner --no-color --redact --exit-code 7 \
-            --config law/gitleaks.toml --gitleaks-ignore-path "$none" --ignore-gitleaks-allow \
+            --config law/src/repo_law/gitleaks.toml --gitleaks-ignore-path "$ignore" \
+            --ignore-gitleaks-allow \
             --log-opts="$BASE..$HEAD" code/.git || rc=$?
           case "$rc" in
             0) ;;

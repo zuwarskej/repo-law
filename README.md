@@ -3,7 +3,7 @@
 The shared law of a set of repositories: the checks every pull request passes, the configs of the
 standard tools that run them, and a template for a new repository. It holds law and no data.
 
-Status: being built; the first release is `v1.0.0`.
+Status: being built; the package is published to PyPI from `v1.1.0`.
 
 ## What it holds
 
@@ -12,15 +12,18 @@ Status: being built; the first release is `v1.0.0`.
   `law/`, and the caller's code into `code/`, so its config comes from repo-law and never from the
   pull request:
   - `scan.yml` — gitleaks over every commit of a pull request, with this repository's
-    `gitleaks.toml`; no `.gitleaksignore` and no `gitleaks:allow` of the code applies;
+    `src/repo_law/gitleaks.toml`; the `.gitleaksignore` that applies is the one of the pull
+    request's base, never the one the pull request carries, and no `gitleaks:allow` of the code
+    applies;
   - `body.yml` — the pull request's title and description, by `pr_rule.py`, and gitleaks for
-    token shapes;
+    token shapes, with the same rules as the commits;
   - `docs.yml` — the files the pull request adds or modifies (under `docs/adr/`, only the added
     ones), through the `docs` target below, then `adr_guard.py` against the base;
   - `links.yml` — the external links of every tracked Markdown file, for a schedule: a broken
     link opens or updates one issue. It is never a check of a pull request.
-- **A Python package**, `repo_law`, the two rules that are code. Each module also runs as a
-  script with the standard library alone, `python3 -I src/repo_law/<module>.py`:
+- **A Python package**, `repo_law`, on PyPI: the two rules that are code and the scan
+  config. Each module also runs as a script with the standard library alone,
+  `python3 -I src/repo_law/<module>.py`:
   - `pr_rule` — the title a Conventional Commit that fits on `main` with the " (#N)" a squash
     appends, the body no line over 72 bytes, at most 4000 bytes, and no home or temporary
     directory of a host;
@@ -29,7 +32,9 @@ Status: being built; the first release is `v1.0.0`.
     never amends a decision; an accepted ADR is not removed; a supersede is recorded on both
     sides; a new or changed ADR has a known status.
 - **The configs of the docs tools** — `.markdownlint-cli2.yaml`, `.ls-lint.yml`, `lychee.toml` —
-  and `gitleaks.toml`. None selects or ignores a path.
+  and the scan's `src/repo_law/gitleaks.toml`, which the package carries as package data: a
+  consumer reads it through `importlib.resources.files("repo_law")`. None selects or ignores a
+  path.
 - **A copier template** in `template/`: the law's files of a repository, and its seeds.
 
 ## The `docs` target
@@ -74,7 +79,9 @@ jobs:
 ```
 
 `law.yml` runs on every action of a pull request, `edited` included, and on a weekly schedule,
-which runs `links` alone. Releases are tags `vX.Y.Z`; a tag is never moved or deleted.
+which runs `links` alone. Releases are tags `vX.Y.Z`; a tag is never moved or deleted. Publishing
+a release runs `release.yml`, which checks the tag is `v` plus the version in `pyproject.toml`,
+builds the sdist and the wheel, and uploads them to PyPI by trusted publishing (OIDC, no token).
 
 ## Working on it
 

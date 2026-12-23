@@ -84,11 +84,21 @@ def test_each_workflow_brings_its_config(name):
     scripts = "\n".join(step.get("run", "") for step in steps(data))
     if name == "scan":
         # the rules come from repo-law's checkout, never written here or read from the code
-        assert re.search(r"gitleaks\" git .*\\\n\s+--config law/gitleaks\.toml ", scripts)
+        assert re.search(
+            r"gitleaks\" git .*\\\n\s+--config law/src/repo_law/gitleaks\.toml ", scripts
+        )
+        assert not re.search(r"(?<!\w)law/gitleaks\.toml", scripts)
         assert "useDefault" not in text
         assert "--ignore-gitleaks-allow" in scripts and "code/.git" in scripts
     if name == "body":
         assert "python3 -I law/src/repo_law/pr_rule.py " in scripts
+        # the description is held to the rules of the commits
+        assert re.search(
+            r"gitleaks\" stdin --no-banner --redact \\\n\s+"
+            r"--config law/src/repo_law/gitleaks\.toml ",
+            scripts,
+        )
+        assert not re.search(r"(?<!\w)law/gitleaks\.toml", scripts)
     if name == "docs":
         assert 'make -C law docs TREE="$GITHUB_WORKSPACE/code"' in scripts
         assert 'python3 -I "$GITHUB_WORKSPACE/law/src/repo_law/adr_guard.py" "$BASE"' in scripts
@@ -337,3 +347,110 @@ def test_actionlint_ignores_two_properties_only(tmp_path):
     done = lint("workflow_shaa")
     assert done.returncode == 1
     assert 'property "workflow_shaa" is not defined' in done.stdout
+
+
+# ---- the scan applies the ignore file of the base --------------------------------------------
+
+SCAN_STEP = "the commits of the pull request hold no secret (gitleaks)"
+IGNORE_AT_BASE = "# settled before the content\nbase-commit:base.txt:generic-api-key:1\n"
+IGNORE_AT_HEAD = "head-commit:head.txt:generic-api-key:1\n"
+
+
+def entries(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.strip() and not line.startswith("#")]
+
+
+def commit(repo: Path, files: dict[str, str | None], message: str) -> str:
+    """A commit that adds these files, or removes those given as None, through git's own
+    plumbing: the objects and the index, never a file of the working tree. Returns its sha."""
+    for rel, text in files.items():
+        if text is None:
+            git(repo, "update-index", "--force-remove", rel)
+            continue
+        blob = subprocess.run(
+            ["git", "hash-object", "-w", "--stdin"],
+            cwd=repo,
+            input=text,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        git(repo, "update-index", "--add", "--cacheinfo", f"100644,{blob},{rel}")
+    git(repo, "commit", "--quiet", "--allow-empty", "-m", message)
+    return git(repo, "rev-parse", "HEAD").strip()
+
+
+def scan_run(
+    tmp_path: Path, base: dict[str, str | None], head: dict[str, str | None]
+) -> tuple[Path, Path]:
+    """The scan step's script, read from scan.yml, run with bash as the runner runs it in a
+    workspace whose `code` holds a base and a head commit, with a stub gitleaks that keeps its
+    arguments and the content of the ignore file it is handed. Returns the runner's temporary
+    directory and the workspace."""
+    workspace = tmp_path / "workspace"
+    code = workspace / "code"
+    code.mkdir(parents=True)
+    git(code, "init", "--quiet")
+    base_sha = commit(code, base, "base")
+    head_sha = commit(code, head, "head")
+
+    runner = tmp_path / "runner"
+    (runner / "gitleaks").mkdir(parents=True)
+    stub = runner / "gitleaks" / "gitleaks"
+    stub.write_text(
+        "#!/bin/sh\n"
+        f'echo "$*" > "{runner}/seen.argv"\n'
+        'while [ "$#" -gt 0 ]; do\n'
+        '  if [ "$1" = --gitleaks-ignore-path ]; then\n'
+        f'    echo "$2" > "{runner}/seen.path"; cat "$2" > "{runner}/seen.ignore"\n'
+        "  fi\n"
+        "  shift\n"
+        "done\n"
+    )
+    stub.chmod(0o755)
+
+    script = tmp_path / "scan.sh"
+    script.write_text(next(s for s in steps(load("scan")[1]) if s.get("name") == SCAN_STEP)["run"])
+    done = subprocess.run(
+        ["bash", "-e", str(script)],
+        cwd=workspace,
+        env={**os.environ, "BASE": base_sha, "HEAD": head_sha, "RUNNER_TEMP": str(runner)},
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        check=False,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stderr
+    return runner, workspace
+
+
+def test_the_scan_reads_the_ignore_file_of_the_base(tmp_path, hermetic_git):
+    # base and head carry different .gitleaksignore: gitleaks is handed the base's content
+    case = tmp_path / "both"
+    case.mkdir()
+    runner, workspace = scan_run(
+        case, {".gitleaksignore": IGNORE_AT_BASE}, {".gitleaksignore": IGNORE_AT_HEAD}
+    )
+    seen = (runner / "seen.ignore").read_text()
+    assert seen == IGNORE_AT_BASE
+    assert IGNORE_AT_HEAD.strip() not in seen
+    # a file outside both checkouts, the other options kept
+    path = Path((runner / "seen.path").read_text().strip())
+    assert path.is_file() and not path.is_relative_to(workspace)
+    argv = (runner / "seen.argv").read_text()
+    assert "--ignore-gitleaks-allow" in argv and "--config law/src/repo_law/gitleaks.toml" in argv
+
+    # none at the base, one at the head: an ignore file with no entry
+    case = tmp_path / "none-at-base"
+    case.mkdir()
+    runner, workspace = scan_run(case, {"a.txt": "a\n"}, {".gitleaksignore": IGNORE_AT_HEAD})
+    assert entries((runner / "seen.ignore").read_text()) == []
+    path = Path((runner / "seen.path").read_text().strip())
+    assert path.is_file() and not path.is_relative_to(workspace)
+
+    # one at the base, removed by the head: the base's still applies
+    case = tmp_path / "removed-at-head"
+    case.mkdir()
+    runner, _ = scan_run(case, {".gitleaksignore": IGNORE_AT_BASE}, {".gitleaksignore": None})
+    assert (runner / "seen.ignore").read_text() == IGNORE_AT_BASE

@@ -295,7 +295,13 @@ def test_the_gitleaks_step_reads_the_body_and_checks_the_archive(tmp_path):
 
     assert done.returncode == 0, done.stderr
     assert (tmp_path / "seen").read_text() == f"x {token}"
-    assert (tmp_path / "seen.argv").read_text().split() == ["stdin", "--no-banner", "--redact"]
+    assert (tmp_path / "seen.argv").read_text().split() == [
+        "stdin",
+        "--no-banner",
+        "--redact",
+        "--config",
+        "law/src/repo_law/gitleaks.toml",
+    ]
     assert (tmp_path / "sums").read_text().startswith(f"{GITLEAKS_SHA256}  ")
 
 

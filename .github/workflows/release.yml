@@ -1,0 +1,57 @@
+name: release
+
+# release publishes the package to PyPI when a GitHub release is published, by PyPI's trusted
+# publishing: OIDC, no long-lived token. Two jobs, the shape PyPA documents. build reads the code
+# with contents: read, checks the release's tag is `v` plus the project's version, builds the
+# sdist and the wheel with uv (the Makefile's own target for it alone) and uploads them as an
+# artifact. publish runs in the environment `pypi`, holds id-token: write and nothing else, checks
+# nothing out, downloads the artifact and hands it to pypa/gh-action-pypi-publish, which attaches
+# the attestations by itself. The tag reaches the script through env, never interpolated into it.
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the tag of the release is v plus the version of the project
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)"
+          if [ -z "$version" ] || [ "$TAG" != "v$version" ]; then
+            echo "release: the tag $TAG is not v plus the version of the project, $version" >&2
+            exit 1
+          fi
+      - name: uv, pinned by version and checksum
+        run: make .tools/uv
+      - name: the sdist and the wheel
+        run: .tools/uv build --out-dir dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

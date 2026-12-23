@@ -5,7 +5,8 @@ name: body
 # over 72 bytes, no more than 4000 bytes, no home or temporary directory of a host, and no token
 # shape. repo-law's pr_rule.py holds the rule, run from repo-law's checkout at the commit of this
 # workflow, so a pull request cannot weaken the rule that judges it; gitleaks, pinned by version
-# and checksum, reads the token shapes. The title, the number and the description reach each step
+# and checksum, reads the token shapes with the rules of the commits, repo-law's
+# src/repo_law/gitleaks.toml. The title, the number and the description reach each step
 # through env, never interpolated into its script. It reads no file of the caller's tree, so it
 # checks none out.
 #
@@ -51,7 +52,8 @@ jobs:
           echo "$GITLEAKS_SHA256  $d/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf "$d/gitleaks.tar.gz" -C "$d" gitleaks
           rc=0
-          printf '%s' "$BODY" | "$d/gitleaks" stdin --no-banner --redact > /dev/null 2>&1 || rc=$?
+          printf '%s' "$BODY" | "$d/gitleaks" stdin --no-banner --redact \
+            --config law/src/repo_law/gitleaks.toml > /dev/null 2>&1 || rc=$?
           case "$rc" in
             0) ;;
             1) echo "body.md  [gitleaks]"; exit 1 ;;

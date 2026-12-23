@@ -34,4 +34,5 @@ version and sha256.
 - `.github/actionlint.yaml` holds one ignore, for `job.workflow_repository` and
   `job.workflow_sha`, until actionlint knows them.
 - The template has no copier tasks and no migrations; it renders only its `*.jinja` files.
-- A release is a tag `vX.Y.Z`, never moved or deleted.
+- A release is a tag `vX.Y.Z`, never moved or deleted, and its publication to PyPI by
+  `release.yml`, by trusted publishing, once the tag is `v` plus the version of `pyproject.toml`.
