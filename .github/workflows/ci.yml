@@ -33,7 +33,7 @@ jobs:
       - name: Node, for the npm tools (markdownlint-cli2 needs 22 or newer)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           package-manager-cache: false
       - name: uv, lychee and actionlint, pinned by version and checksum
         run: make tools
@@ -52,7 +52,7 @@ jobs:
       - name: Node, for the npm tools (markdownlint-cli2 needs 22 or newer)
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           package-manager-cache: false
       - name: uv, lychee and actionlint, pinned by version and checksum
         run: make tools
