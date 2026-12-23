@@ -7,7 +7,8 @@ At least one of --title and --body; --number only with --title. A squash merge t
 the subject on main and appends " (#N)", and the body as the commit's body, so both are held to
 what main must carry:
 
-- the title: a Conventional Commit on one line, `<type>[(<scope>)][!]: <subject>`, and at most
+- the title: a Conventional Commit on one line, `<type>[(<scope>)][!]: <subject>` with <type> one of
+  the nine of the contract (TYPES, lower case), and at most
   LIMIT bytes in UTF-8 with " (#<n>)" appended, four digits assumed when no number is given;
 - the body: no line over 72 bytes, except one word after optional leading spaces and a list
   marker (- or * ), since a long URL cannot be wrapped, and a trailing carriage return (the web
@@ -17,7 +18,7 @@ what main must carry:
 Token shapes are not read here: gitleaks reads the body, in CI's job `body` and wherever else a
 pull request is held to this rule. Each finding is one line in the scan's form, never the text:
 
-    title  [grammar]        not a Conventional Commit on one line
+    title  [grammar]        not a Conventional Commit of the nine types on one line
     title  [length]         over LIMIT bytes with its suffix
     body.md:<line>  [width]
     body.md:<line>  [host-path]
@@ -39,12 +40,13 @@ WIDTH = 72  # a line of the body, in bytes
 SIZE = 4000  # the whole body, in bytes
 FALLBACK_DIGITS = 4  # the width of a number nobody gave: strict, never lax
 HOST_PATHS = (b"/Users/", b"/home/", b"/private/var/", b"/var/folders/")
-GRAMMAR = re.compile(r"[A-Za-z]+(\([^()\s]+\))?!?: \S", re.ASCII)
+TYPES = ("feat", "fix", "refactor", "chore", "docs", "test", "ci", "build", "style")
+GRAMMAR = re.compile(r"(" + "|".join(TYPES) + r")(\([^()\s]+\))?!?: \S", re.ASCII)
 USAGE = "usage: pr-rule.py [--title <title>] [--number <n>] [--body <file>]"
 
 
 def conventional(subject: str) -> bool:
-    """Is the subject a Conventional Commit (1.0.0, any type) on one line."""
+    """Is the subject a Conventional Commit on one line, of one of the nine TYPES."""
     if any(ord(c) < 32 or ord(c) == 127 for c in subject):
         return False
     return GRAMMAR.match(subject) is not None

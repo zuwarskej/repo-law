@@ -39,3 +39,7 @@ version and sha256.
   (`cliff.toml`), `release.yml` tags the pushed commit and publishes to PyPI by trusted
   publishing, and the version of the package is that tag (hatch-vcs), written in no file. A tag
   `vX.Y.Z` is never moved or deleted.
+- A title's type is chosen by what a consumer receives: `docs:` is only for this repository's own
+  README and top-level AGENTS.md; a change under `template/`, `src/`,
+  `.github/workflows/{scan,body,docs,links}.yml` or a config of the law is a `feat` or a `fix`,
+  even when it is Markdown.

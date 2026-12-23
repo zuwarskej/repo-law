@@ -330,3 +330,22 @@ def test_a_scan_that_cannot_run_is_no_pass(tmp_path):
     done = run_step(LEAK_STEP, tmp_path, leak_tools(tmp_path, 0, sha_ok=False), BODY=CLEAN)
     assert done.returncode != 0
     assert not (tmp_path / "seen").exists()
+
+
+def test_a_type_outside_the_contract_is_refused():
+    for title in ("fet: x", "revert: x", "perf: x", "Feat: x", "wip: x"):
+        assert rule("--title", title).stdout == "title  [grammar]\n", title
+    for kind in pr_rule.TYPES:
+        for title in (f"{kind}: x", f"{kind}(s): x", f"{kind}!: x", f"{kind}(s)!: x"):
+            assert pr_rule.conventional(title), title
+
+
+def test_each_type_of_the_rule_has_its_parser_in_cliff():
+    import tomllib
+
+    parsers = tomllib.loads((ROOT / "cliff.toml").read_text())["git"]["commit_parsers"]
+    for kind in pr_rule.TYPES:
+        hits = [p for p in parsers if re.search(p["message"], f"{kind}: x")]
+        assert len(hits) == 1, kind
+    for parser in parsers:
+        assert any(re.search(parser["message"], f"{k}: x") for k in pr_rule.TYPES), parser
