@@ -36,13 +36,14 @@ Status: being built; the package is published to PyPI from `v1.1.0`.
   consumer reads it through `importlib.resources.files("repo_law")`. None selects or ignores a
   path.
 - **The settings of a repository** under the law, `src/repo_law/settings.json`, also package
-  data: the fields of the repository (squash only, its subject and body from the pull request,
-  the branch deleted, secret scanning and its push protection), the Actions settings (actions
-  pinned by sha, a token that reads, no workflow approving a pull request), the approval of an
-  outside contributor's workflow for a public repository, and the ruleset of the default branch
-  (pull requests only, squash only). The ruleset names no required check: those are each
-  repository's own, which its consumer adds. A consumer applies and compares them; nothing here
-  calls GitHub.
+  data: for every repository, its fields (squash only, its subject and body from the pull
+  request, the branch deleted), Dependabot alerts on and its security updates off (Renovate is
+  the one bot of updates), the Actions settings (actions pinned by sha, a token that reads, no
+  workflow approving a pull request) and the ruleset of the default branch (pull requests only,
+  squash only); under `public`, what a public repository alone is given on a free plan — secret
+  scanning and its push protection, and the approval of an outside contributor's workflow. The
+  ruleset names no required check: those are each repository's own, which its consumer adds. A
+  consumer applies and compares them; nothing here calls GitHub.
 - **A copier template** in `template/`: the law's files of a repository, and its seeds.
 
 ## The `docs` target
