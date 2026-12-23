@@ -1,0 +1,17 @@
+name: Item
+description: An open item for this repository's queue — what is to do, and where it came from.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: What is to do, and why.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Source
+      description: Where the item came from — a pull request, a review, a session, a finding.
+    validations:
+      required: true

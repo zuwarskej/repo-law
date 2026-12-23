@@ -1,0 +1,59 @@
+name: body
+
+# body holds a pull request's title and description to what the squash commit on main must be:
+# the title a Conventional Commit that fits on main with its " (#N)", the description no line
+# over 72 bytes, no more than 4000 bytes, no home or temporary directory of a host, and no token
+# shape. repo-law's pr_rule.py holds the rule, run from repo-law's checkout at the commit of this
+# workflow, so a pull request cannot weaken the rule that judges it; gitleaks, pinned by version
+# and checksum, reads the token shapes. The title, the number and the description reach each step
+# through env, never interpolated into its script. It reads no file of the caller's tree, so it
+# checks none out.
+#
+# The caller runs it on every action of a pull request, `edited` included, so a title or a
+# description changed after the last push is held too. A red run is a message to the author and
+# the merging human; it cannot see a title or a description changed in the merge dialog.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  body:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: repo-law, at the commit of this workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: law
+          persist-credentials: false
+      - name: the title and the description follow the PR rule
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          f="$RUNNER_TEMP/body.md"
+          printf '%s' "$BODY" > "$f"
+          python3 -I law/src/repo_law/pr_rule.py --title "$TITLE" --number "$NUMBER" --body "$f"
+      - name: the description holds no token shape (gitleaks)
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          GITLEAKS_URL: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          d="$RUNNER_TEMP/gitleaks"
+          mkdir -p "$d"
+          curl -fsSL -o "$d/gitleaks.tar.gz" "$GITLEAKS_URL"
+          echo "$GITLEAKS_SHA256  $d/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$d/gitleaks.tar.gz" -C "$d" gitleaks
+          rc=0
+          printf '%s' "$BODY" | "$d/gitleaks" stdin --no-banner --redact > /dev/null 2>&1 || rc=$?
+          case "$rc" in
+            0) ;;
+            1) echo "body.md  [gitleaks]"; exit 1 ;;
+            *) echo "body: gitleaks did not run (exit $rc)" >&2; exit 2 ;;
+          esac

@@ -1,0 +1,8 @@
+# actionlint 1.7.12 does not know the contexts job.workflow_repository and job.workflow_sha,
+# which GitHub added in August 2026 and every workflow of the law uses to check repo-law out.
+# This is the one ignore: remove it when actionlint knows these contexts. A misspelt property,
+# job.workflow_shaa say, still fails.
+paths:
+  "**/*.{yml,yaml}":
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined'

@@ -1,0 +1,48 @@
+name: law
+
+# The law of this repository: repo-law's four workflows, called by the commit of repo-law this
+# repository was laid or last updated from, its release as the comment. copier raises that pin
+# with the rest of the law's files (`copier update`); Renovate leaves it alone.
+#
+# On a pull request, scan, body and docs run on every action, `edited` included, so a title or a
+# description edited after the last push is checked: the newest run for a head sha sets its
+# checks, and a job skipped on an edit would turn a red check green. links runs on the schedule
+# alone, since an external link breaks whatever a pull request does; it alone may write, to open
+# or update one issue.
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+  schedule:
+    - cron: "23 6 * * 1"
+
+concurrency:
+  group: law-{% raw %}${{ github.event.pull_request.number || github.run_id }}{% endraw %}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  scan:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: zuwarskej/repo-law/.github/workflows/scan.yml@{{ _copier_conf.vcs_ref_hash }} # {{ _copier_answers._commit }}
+
+  body:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: zuwarskej/repo-law/.github/workflows/body.yml@{{ _copier_conf.vcs_ref_hash }} # {{ _copier_answers._commit }}
+
+  docs:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    uses: zuwarskej/repo-law/.github/workflows/docs.yml@{{ _copier_conf.vcs_ref_hash }} # {{ _copier_answers._commit }}
+
+  links:
+    if: github.event_name == 'schedule'
+    permissions:
+      contents: read
+      issues: write
+    uses: zuwarskej/repo-law/.github/workflows/links.yml@{{ _copier_conf.vcs_ref_hash }} # {{ _copier_answers._commit }}

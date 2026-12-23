@@ -1,0 +1,42 @@
+# ls-lint's config of the law, given with -config by repo-law's `docs` target, which runs ls-lint
+# over the files it is given, the checked tree its working directory: no .ls-lint.yml of the
+# checked tree applies. A directory's block overrides every rule of its parent. `regex:/`
+# matches no name: it forbids a file where it stands, and the file itself is what is reported.
+ls:
+  # docs/ holds only these directories and no file of its own.
+  docs:
+    .dir: regex:(docs|architecture|adr|tutorials|how-to|reference|explanation)
+    .md: regex:/
+    .*: regex:/
+    # One map, a kebab-case Markdown file, and nothing else.
+    architecture:
+      .md: kebab-case | exists:1
+      .*: regex:/
+      "*":
+        .dir: exists:0
+    # NNNN-kebab-title.md and nothing else.
+    adr:
+      .md: regex:[0-9]{4}-[a-z0-9]+(-[a-z0-9]+)*
+      .*: regex:/
+      "*":
+        .dir: exists:0
+    "{tutorials,how-to,reference,explanation}":
+      .dir: regex:.+
+  # settings.json and settings.local.json at the top, rules/*.md, agents/*.md, and
+  # skills/<kebab-name>/ with its files.
+  .claude:
+    .dir: regex:(\.claude|rules|agents|skills)
+    .json: regex:settings
+    .local.json: regex:settings
+    .*: regex:/
+    "{rules,agents}":
+      .md: regex:.+
+      .*: regex:/
+      "*":
+        .dir: exists:0
+    skills:
+      .dir: kebab-case
+      .md: regex:/
+      .*: regex:/
+      "*":
+        .dir: kebab-case

@@ -6,9 +6,11 @@ no path of a host, no address.
 
 ## Stack
 
-Python 3.12 with uv; pytest, ruff, mypy. GitHub Actions workflows checked by actionlint and
-zizmor; actions pinned by full commit sha with the version as a comment. npm tools pinned by
-`package-lock.json`.
+Python 3.12 with uv; pytest, ruff, mypy (strict). GitHub Actions workflows checked by actionlint
+and zizmor; actions pinned by full commit sha with the version as a comment. npm tools
+(markdownlint-cli2, ls-lint) pinned by `package-lock.json`. On the host lychee and actionlint are
+the binaries on PATH, and a missing one fails the gate; `make tools` fetches CI's, and uv, by
+version and checksum.
 
 ## Verify
 
@@ -22,5 +24,13 @@ zizmor; actions pinned by full commit sha with the version as a comment. npm too
 
 - A workflow brings its config from this repository's checkout
   (`job.workflow_repository`, `job.workflow_sha`); nothing in the caller's tree softens it.
-- The template has no copier tasks and no migrations.
+- Each docs tool runs in one place, the Makefile's target `docs`
+  (`make -C <repo-law> docs TREE=<tree> FILES=<files>`): its config from this repository, its
+  files by path, from outside the checked tree. A workflow, `make verify` and the tests run that
+  target; no action runs a docs tool, and no config selects or ignores a path.
+- `adr_guard` holds the rules of ADRs alone: an accepted ADR changes only its status and gains
+  only an `Amended by ADR NNNN:` line naming an accepted ADR. There is no list of exceptions.
+- `.github/actionlint.yaml` holds one ignore, for `job.workflow_repository` and
+  `job.workflow_sha`, until actionlint knows them.
+- The template has no copier tasks and no migrations; it renders only its `*.jinja` files.
 - A release is a tag `vX.Y.Z`, never moved or deleted.

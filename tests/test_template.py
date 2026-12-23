@@ -1,0 +1,110 @@
+"""The copier template, rendered from a clone of HEAD that the test tags: no tag exists before a
+release, and copier reads a repository's commits, never its working tree."""
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from copier import run_copy
+
+from support import ROOT, git, hermetic
+
+TAG = "v1.0.0"
+LAW = "zuwarskej/repo-law"
+SEEDS = ["AGENTS.md", "CLAUDE.md", "README.md", "docs/architecture/map.md"]
+PULL_REQUEST = ("scan", "body", "docs")
+
+
+@pytest.fixture(scope="module")
+def law(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, str]]:
+    """A clone of HEAD tagged TAG, and the sha of that commit."""
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        hermetic(monkeypatch, tmp_path_factory.mktemp("git"))
+        clone = tmp_path_factory.mktemp("law") / "repo-law"
+        git(ROOT, "clone", "--quiet", "--no-local", str(ROOT), str(clone))
+        git(clone, "tag", TAG)
+        yield clone, git(clone, "rev-parse", "HEAD").strip()
+
+
+def render(law: tuple[Path, str], out: Path) -> Path:
+    run_copy(
+        str(law[0]),
+        out,
+        data={"name": "demo"},
+        vcs_ref=TAG,
+        defaults=True,
+        overwrite=True,
+        quiet=True,
+    )
+    return out
+
+
+def workflow(out: Path) -> tuple[str, dict[Any, Any]]:
+    text = (out / ".github" / "workflows" / "law.yml").read_text(encoding="utf-8")
+    return text, yaml.safe_load(text)
+
+
+def test_the_template_pins_its_own_commit(tmp_path, law, hermetic_git):
+    out = render(law, tmp_path / "out")
+    text, data = workflow(out)
+
+    for name in ("scan", "body", "docs", "links"):
+        line = f"uses: {LAW}/.github/workflows/{name}.yml@{law[1]} # {TAG}"
+        assert line in text, text
+    assert "{%" not in text and "${{" in text
+
+    on = data["on"] if "on" in data else data[True]
+    assert on["pull_request"] == {"types": ["opened", "edited", "reopened", "synchronize"]}
+    assert on["schedule"] and all(entry["cron"] for entry in on["schedule"])
+
+    # every pull-request job runs on every action, `edited` included; links only on schedule
+    jobs = data["jobs"]
+    for name in PULL_REQUEST:
+        assert jobs[name]["if"] == "github.event_name == 'pull_request'", name
+        assert "edited" not in json.dumps(jobs[name])
+        assert jobs[name]["permissions"] == {"contents": "read"}
+    assert jobs["links"]["if"] == "github.event_name == 'schedule'"
+    assert jobs["links"]["permissions"] == {"contents": "read", "issues": "write"}
+    assert data["permissions"] == {}
+
+
+def test_renovate_leaves_the_law_pin_to_copier(tmp_path, law, hermetic_git):
+    out = render(law, tmp_path / "out")
+    renovate = json.loads((out / "renovate.json").read_text(encoding="utf-8"))
+
+    assert {"config:recommended", "helpers:pinGitHubActionDigests"} <= set(renovate["extends"])
+    assert "enabledManagers" not in renovate
+    off = [rule for rule in renovate["packageRules"] if rule.get("enabled") is False]
+    assert off == [
+        {
+            "description": off[0]["description"],
+            "matchManagers": ["github-actions"],
+            "matchPackageNames": [LAW],
+            "enabled": False,
+        }
+    ]
+
+
+def test_the_template_has_no_tasks_and_skips_its_seeds(tmp_path, law, hermetic_git):
+    conf = yaml.safe_load((ROOT / "copier.yml").read_text(encoding="utf-8"))
+    assert "_tasks" not in conf
+    assert "_migrations" not in conf
+    assert sorted(conf["_skip_if_exists"]) == sorted(SEEDS)
+    assert conf["_subdirectory"] == "template"
+
+    out = render(law, tmp_path / "out")
+    assert (out / "AGENTS.md").read_text().startswith("# demo\n")
+    for seed in SEEDS:
+        (out / seed).write_text("edited by the repository\n")
+    laid = out / ".github" / "workflows" / "law.yml"
+    original = laid.read_text()
+    laid.write_text("edited by the repository\n")
+
+    render(law, out)
+
+    for seed in SEEDS:
+        assert (out / seed).read_text() == "edited by the repository\n", seed
+    assert laid.read_text() == original

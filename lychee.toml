@@ -1,0 +1,10 @@
+# lychee's config of the law, given with --config and run from outside the checked tree, so no
+# lychee.toml or .lycheeignore of the checked tree applies. repo-law's `docs` target runs lychee
+# --offline, over the links inside the tree; its `links` target reads the external ones (http and
+# https), for the scheduled workflow `links.yml`, never for a check of a pull request.
+
+max_retries = 3
+timeout = 20
+
+# A link that answers "too many requests" is throttled, not broken.
+accept = ["200..=299", "429"]

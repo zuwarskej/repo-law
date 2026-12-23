@@ -1,0 +1,10 @@
+{
+  "name": "repo-law",
+  "private": true,
+  "description": "The docs tools of the law, pinned by package-lock.json.",
+  "license": "MIT",
+  "devDependencies": {
+    "@ls-lint/ls-lint": "2.3.2",
+    "markdownlint-cli2": "0.25.0"
+  }
+}
