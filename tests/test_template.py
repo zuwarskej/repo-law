@@ -103,7 +103,11 @@ def test_an_update_waits_and_a_major_asks():
     assert config["minimumReleaseAge"] == "3 days"
     assert config["major"] == {"dependencyDashboardApproval": True}
     assert "schedule:weekly" in config["extends"]
-    automerge = [rule for rule in config["packageRules"] if rule.get("automerge") is True]
+    automerge = [
+        rule
+        for rule in config["packageRules"]
+        if rule.get("automerge") is True and "matchPackageNames" not in rule
+    ]
     assert [rule["matchUpdateTypes"] for rule in automerge] == [["minor", "patch", "digest"]]
     # a package before 1.0.0 may break on any release: it never merges itself
     assert [rule["matchCurrentVersion"] for rule in automerge] == ["!/^0/"]
@@ -130,7 +134,13 @@ def test_renovate_leaves_the_law_pin_to_copier(tmp_path, law, hermetic_git):
         }
     ]
     # the package and the template move in one pull request where a repository holds both, on
-    # the day of the release, and the owner merges it
+    # the day of the release; the owner merges a minor or a major, and a patch merges itself
+    law = ["repo-law", "https://github.com/zuwarskej/repo-law.git"]
+    patch = [rule for rule in config["packageRules"] if rule.get("matchPackageNames") == law]
+    assert [(rule.get("matchUpdateTypes"), rule["automerge"]) for rule in patch] == [
+        (None, False),
+        (["patch"], True),
+    ]
     group = [rule for rule in config["packageRules"] if "groupName" in rule]
     assert group == [
         {
