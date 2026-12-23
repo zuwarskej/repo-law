@@ -87,6 +87,15 @@ def test_renovate_leaves_the_law_pin_to_copier(tmp_path, law, hermetic_git):
             "enabled": False,
         }
     ]
+    # the package and the template move in one pull request where a repository holds both
+    group = [rule for rule in renovate["packageRules"] if "groupName" in rule]
+    assert group == [
+        {
+            "description": group[0]["description"],
+            "matchPackageNames": ["repo-law", "https://github.com/zuwarskej/repo-law.git"],
+            "groupName": "repo-law",
+        }
+    ]
 
 
 def test_the_template_has_no_tasks_and_skips_its_seeds(tmp_path, law, hermetic_git):

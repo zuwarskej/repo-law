@@ -7,6 +7,11 @@
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["zuwarskej/repo-law"],
       "enabled": false
+    },
+    {
+      "description": "A repository that also depends on the package repo-law holds two pins of one law, the package and the template: one pull request moves both. With no such dependency the rule matches only the template",
+      "matchPackageNames": ["repo-law", "https://github.com/zuwarskej/repo-law.git"],
+      "groupName": "repo-law"
     }
   ]
 }
