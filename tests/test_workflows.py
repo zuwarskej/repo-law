@@ -108,8 +108,8 @@ def test_each_workflow_brings_its_config(name):
 
 # ---- Node for the npm tools ------------------------------------------------------------------
 
-# markdownlint-cli2 0.25 needs Node 22 or newer, set up by SETUP_NODE; the runner's default
-# Node is never assumed
+# markdownlint-cli2 0.25 needs Node 22 or newer, set up by SETUP_NODE, one version in every job
+# so Renovate raises it in one pull request; the runner's default Node is never assumed
 NPM_TARGETS = ("docs", "verify", "test", "node_modules")
 MAKE = re.compile(r"\bmake\b([^\n]*)")
 
@@ -125,8 +125,9 @@ def needs_node(script: str) -> bool:
     return False
 
 
-def test_every_npm_job_sets_up_node_22():
+def test_every_npm_job_sets_up_one_node_of_22_or_newer():
     jobs = []
+    versions = set()
     for path in sorted(WORKFLOWS.glob("*.yml")):
         for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
             each = job.get("steps", [])
@@ -140,9 +141,12 @@ def test_every_npm_job_sets_up_node_22():
             assert len(node) == 1, f"{path.name}:{name} does not set up Node with {SETUP_NODE}"
             i, step = node[0]
             assert i < first, f"{path.name}:{name} sets up Node after it needs it"
-            assert step["with"] == {"node-version": 22, "package-manager-cache": False}, step
+            assert set(step["with"]) == {"node-version", "package-manager-cache"}, step
+            assert step["with"]["package-manager-cache"] is False, step
+            versions.add(step["with"]["node-version"])
     # the jobs that need Node are found, so the check cannot pass on none
     assert {"ci.yml:verify", "ci.yml:test", "docs.yml:docs"} <= set(jobs), jobs
+    assert len(versions) == 1 and all(isinstance(v, int) and v >= 22 for v in versions), versions
 
 
 # ---- the docs check what a pull request adds -------------------------------------------------

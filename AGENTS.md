@@ -6,12 +6,12 @@ no path of a host, no address.
 
 ## Stack
 
-Python 3.12 with uv; pytest, ruff, mypy (strict). GitHub Actions workflows checked by actionlint
-and zizmor; actions pinned by full commit sha with the version as a comment. npm tools
-(markdownlint-cli2, ls-lint) pinned by `package-lock.json`, on Node 22, which CI sets up in every
-job that runs them. On the host lychee and actionlint are the binaries on PATH, and a missing one
-fails the gate; `make tools` fetches CI's from their own releases, and uv as its PyPI wheel, by
-version and sha256.
+Python 3.12 with uv; pytest, ruff, mypy (strict). GitHub Actions workflows checked by actionlint and
+zizmor; actions pinned by full commit sha with the version as a comment. npm tools
+(markdownlint-cli2, ls-lint) pinned by `package-lock.json`, on Node 22 or newer, one version that CI
+sets up in every job that runs them. On the host lychee and actionlint are the binaries on PATH, and
+a missing one fails the gate; `make tools` fetches CI's from their own releases, and uv as its PyPI
+wheel, by version and sha256.
 
 ## Verify
 

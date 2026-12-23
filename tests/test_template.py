@@ -78,12 +78,15 @@ def preset() -> dict[str, Any]:
 
 
 def test_renovate_keeps_the_pins_of_repo_law_itself():
-    # repo-law's own renovate.json is the law's preset from its own main, nothing beside it
+    # repo-law's own renovate.json is the law's preset from its own main, and one rule: a bump in
+    # a file a consumer receives is a fix, so it releases the law, as AGENTS.md types such a change
     own = json.loads((ROOT / "renovate.json").read_text(encoding="utf-8"))
 
-    assert {key: value for key, value in own.items() if key != "$schema"} == {
-        "extends": [f"local>{LAW}"]
-    }
+    assert own["extends"] == [f"local>{LAW}"]
+    assert [rule["semanticCommitType"] for rule in own["packageRules"]] == ["fix"]
+    received = set(own["packageRules"][0]["matchFileNames"])
+    workflows = {f".github/workflows/{name}.yml" for name in ("scan", "body", "docs", "links")}
+    assert workflows | {"template/**", "src/**"} == received
 
 
 def test_the_body_of_a_renovate_pull_request_is_its_table():
