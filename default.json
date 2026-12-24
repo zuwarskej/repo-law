@@ -4,6 +4,7 @@
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "schedule:weekly"],
   "prBodyTemplate": "{{{table}}}{{{warnings}}}",
   "prBodyColumns": ["Package", "Change"],
+  "ignorePresets": ["mergeConfidence:age-confidence-badges"],
   "prBodyDefinitions": {
     "Package": "`{{{depName}}}`{{#if newName}}{{#unless (equals depName newName)}} → `{{{newName}}}`{{/unless}}{{/if}}"
   },
