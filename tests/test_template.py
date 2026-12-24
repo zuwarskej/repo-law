@@ -101,7 +101,10 @@ def test_the_body_of_a_renovate_pull_request_is_its_table():
 
     assert config["prBodyTemplate"] == "{{{table}}}{{{warnings}}}"
     assert config["prBodyColumns"] == ["Package", "Change"]
-    assert config["ignorePresets"] == ["mergeConfidence:age-confidence-badges"]
+    assert config["ignorePresets"] == [
+        "mergeConfidence:age-confidence-badges",
+        "mergeConfidence:all-badges",
+    ]
     assert "](" not in config["prBodyDefinitions"]["Package"]
     assert "Linked" not in config["prBodyDefinitions"]["Package"]
 
