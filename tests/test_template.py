@@ -17,6 +17,9 @@ TAG = "v1.0.0"
 LAW = "zuwarskej/repo-law"
 SEEDS = ["AGENTS.md", "CLAUDE.md", "README.md", "docs/architecture/map.md"]
 PULL_REQUEST = ("scan", "body", "docs")
+# the Merge Confidence badges, which the hosted app adds to a repository's own `extends`: only a
+# list on the top level of its config reaches them, and it replaces the one a preset brings
+BADGES = ["mergeConfidence:age-confidence-badges", "mergeConfidence:all-badges"]
 
 
 @pytest.fixture(scope="module")
@@ -87,6 +90,7 @@ def test_renovate_keeps_the_pins_of_repo_law_itself():
     package = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
 
     assert own["extends"] == [f"local>{LAW}"]
+    assert own["ignorePresets"] == BADGES
     assert [
         (rule["matchManagers"], rule["semanticCommitType"]) for rule in own["packageRules"]
     ] == [(["github-actions"], "fix")]
@@ -101,10 +105,8 @@ def test_the_body_of_a_renovate_pull_request_is_its_table():
 
     assert config["prBodyTemplate"] == "{{{table}}}{{{warnings}}}"
     assert config["prBodyColumns"] == ["Package", "Change"]
-    assert config["ignorePresets"] == [
-        "mergeConfidence:age-confidence-badges",
-        "mergeConfidence:all-badges",
-    ]
+    # a list here would not reach the badges, and a repository's own replaces it
+    assert "ignorePresets" not in config
     assert "](" not in config["prBodyDefinitions"]["Package"]
     assert "Linked" not in config["prBodyDefinitions"]["Package"]
 
@@ -129,9 +131,11 @@ def test_renovate_leaves_the_law_pin_to_copier(tmp_path, law, hermetic_git):
     out = render(law, tmp_path / "out")
     renovate = json.loads((out / "renovate.json").read_text(encoding="utf-8"))
 
-    # the repository extends the preset by the tag copier wrote, and holds nothing of its own
+    # the repository extends the preset by the tag copier wrote, and holds of its own only the
+    # badges it ignores
     assert {key: value for key, value in renovate.items() if key != "$schema"} == {
-        "extends": [f"github>{LAW}#{TAG}"]
+        "extends": [f"github>{LAW}#{TAG}"],
+        "ignorePresets": BADGES,
     }
     config = preset()
     assert {"config:recommended", "helpers:pinGitHubActionDigests"} <= set(config["extends"])
