@@ -2,10 +2,15 @@
 # and for the workflows of every repository that calls them:
 #
 #   make docs TREE=<checked tree> FILES="<paths relative to it, one per line or space>"
+#   make docs TREE=<checked tree> BASE=<rev> [HEAD=<rev>]
 #   make links TREE=<checked tree> FILES="<Markdown files>" [REPORT=<file>]
 #   make verify   ruff, mypy, zizmor, actionlint, and `docs` over the files git tracks
 #   make test     node_modules, then pytest
 #   make tools    CI's binaries, by version and sha256, into .tools/ (Linux x86-64 only)
+#
+# With BASE, `docs` chooses the files itself, here and nowhere else: those BASE...HEAD adds or
+# modifies in TREE (HEAD is the tree's HEAD unless given), a rename read as the file it adds, and
+# under docs/adr/ only an added file. BASE with FILES, or a git that cannot select, is exit 2.
 #
 # Each docs tool runs with its config from this repository, its files given by path, from outside
 # the checked tree, so no config of the checked tree applies: markdownlint-cli2 on a copy of the
@@ -26,7 +31,9 @@ ACTIONLINT ?= $(call tool,actionlint)
 TREE ?= .
 FILES ?=
 REPORT ?=
-export TREE FILES REPORT
+BASE ?=
+HEAD ?=
+export TREE FILES REPORT BASE HEAD
 
 UV_VERSION := 0.13.13
 UV_URL := https://files.pythonhosted.org/packages/98/42/8826fee580a06e9f8dff54ea832cd742f802f1d0e8e8472b3326b2b487ef/uv-0.13.13-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl
@@ -50,6 +57,17 @@ given = tree="$$(cd "$$TREE" && pwd -P)"; \
   set +f; \
   if [ "$${\#files[@]}" -eq 0 ]; then echo "$@: no file given, nothing to check"; exit 0; fi
 
+# FILES chosen from BASE...HEAD of the tree, when BASE is given. A git command that fails stops
+# the shell, so a failed selection is never an empty one.
+selected = if [ -n "$$BASE" ]; then \
+    [ -z "$$FILES" ] || { echo "$@: BASE and FILES are both given, and one of them chooses the files - nothing was checked" >&2; exit 2; }; \
+    range="$$BASE...$${HEAD:-HEAD}"; \
+    diff=(git -C "$$TREE" diff --name-only --no-renames --relative); \
+    FILES="$$("$${diff[@]}" --diff-filter=AM --end-of-options "$$range" -- . ':(exclude)docs/adr/' && \
+      "$${diff[@]}" --diff-filter=A --end-of-options "$$range" -- docs/adr/)" || \
+      { echo "$@: git could not select the files of $$range in $$TREE - nothing was checked" >&2; exit 2; }; \
+  fi
+
 .PHONY: docs links verify test tools
 
 node_modules:
@@ -58,6 +76,7 @@ node_modules:
 docs: node_modules
 	@set -eo pipefail; \
 	command -v "$(LYCHEE)" > /dev/null || { echo "docs: lychee is not on PATH - nothing was checked" >&2; exit 2; }; \
+	$(selected); \
 	$(given); \
 	work="$$(mktemp -d "$${TMPDIR:-/tmp}/repo-law-docs.XXXXXX")"; \
 	trap 'rm -rf "$$work"' EXIT; \

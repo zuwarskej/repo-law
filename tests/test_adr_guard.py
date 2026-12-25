@@ -431,3 +431,148 @@ def test_a_committed_edit_is_read_like_an_uncommitted_one(repo):
     git(repo.path, "commit", "--quiet", "-am", "edit")
 
     assert_reported(repo.guard(), OLD)
+
+
+# ── a supersede recorded after the newer ADR was accepted ──
+
+THREE = "docs/adr/0003-three.md"
+DATE_LINE = "Date: 2026-12-02 · Status: accepted"
+
+
+def newer(front: str | None = "", line: str = "", date_line: str = DATE_LINE) -> str:
+    """ADR 0002, accepted: with these front-matter lines, and these lines of its header."""
+    top = f"---\nstatus: accepted\n{front}---\n\n" if front is not None else ""
+    tail = f"{line}\n\n" if line else ""
+    return f"{top}# ADR 0002 — Two\n\n{date_line}\n\n{tail}## Context\n\nWe do Y.\n"
+
+
+def late(repo: Repo, before: str, after: str, superseded: tuple[str, ...] = (OLD,)) -> None:
+    """A base that holds 0001, 0003 and `before` as 0002; the change writes `after` and sets
+    each of `superseded` to "superseded by 0002"."""
+    repo.write(OLD, DATE_FORM.format(status="accepted"))
+    repo.write(THREE, DATE_FORM.format(status="accepted").replace("0001 — One", "0003 — Three"))
+    repo.write(NEW, before)
+    repo.base()
+    repo.write(NEW, after)
+    for path in superseded:
+        repo.write(path, repo.read(path).replace("Status: accepted", "Status: superseded by 0002"))
+
+
+@pytest.mark.parametrize(
+    "front",
+    ["supersedes: ADR-0001\n", "supersedes: 0001, ADR 0003\n"],
+    ids=["one", "two"],
+)
+def test_a_late_supersede_key_in_front_matter_is_not_reported(repo, front):
+    superseded = (OLD, THREE) if "0003" in front else (OLD,)
+    late(repo, newer(), newer(front=front), superseded)
+
+    assert_clean(repo.guard())
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        newer(front=None, line="Supersedes: 0001"),
+        newer(front=None, date_line=f"{DATE_LINE}\nSupersedes: ADR-001"),
+        newer(front=None, line="**Supersedes:** ADR 0001 0003"),
+        newer(line="Supersedes: 0001"),
+    ],
+    ids=["own-paragraph", "under-the-date", "bold-two", "beside-front-matter"],
+)
+def test_a_late_supersede_line_in_the_header_is_not_reported(repo, after):
+    superseded = (OLD, THREE) if "0003" in after else (OLD,)
+    before = newer() if after.startswith("---") else newer(front=None)
+    late(repo, before, after, superseded)
+
+    assert_clean(repo.guard())
+
+
+@pytest.mark.parametrize(
+    "after",
+    [newer(front="supersedes: 0001\n"), newer(line="Supersedes: 0001")],
+    ids=["front-matter", "own-line"],
+)
+def test_a_late_supersede_of_an_adr_not_superseded_by_it_is_reported(repo, after):
+    late(repo, newer(), after, superseded=())
+
+    assert_reported(repo.guard(), NEW, "body of an accepted ADR changed")
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        newer(line="Supersedes:"),
+        newer(line="Supersedes: the queue"),
+        newer(line="Supersedes: 0001 (the queue)"),
+        newer(line="Supersedes: 0001."),
+        newer(line="Supersedes: 0001\nand its queue."),
+        newer(line="Supersedes: 0001\n\nSupersedes: 0001"),
+        newer(front="supersedes: 0001\n", line="Supersedes: 0001"),
+        newer(front="supersedes: the queue of 0001\n"),
+        newer(front="supersedes:\n  - 0001\n"),
+        newer(front="supersedes: 0001\n  and its queue\n"),
+        newer(front="supersedes: 0001\nsupersedes: 0001\n"),
+        newer(date_line=f"{DATE_LINE} · Supersedes: 0001"),
+        newer(line="Supersedes: 0001").replace("We do Y.", "We do Z."),
+    ],
+    ids=[
+        "names-none",
+        "words",
+        "text-beside",
+        "full-stop",
+        "continuation",
+        "two-lines",
+        "key-and-line",
+        "key-words",
+        "key-list",
+        "key-continuation",
+        "two-keys",
+        "date-segment",
+        "another-edit",
+    ],
+)
+def test_what_is_no_late_supersede_is_reported(repo, after):
+    late(repo, newer(), after)
+
+    assert_reported(repo.guard(), NEW, "body of an accepted ADR changed")
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (
+            newer(date_line=f"{DATE_LINE} · Supersedes: 0001"),
+            newer(date_line=f"{DATE_LINE} · Supersedes: 0001", line="Supersedes: 0003"),
+        ),
+        (newer(front="supersedes: 0001\n"), newer(front="supersedes: 0001\nsupersedes: 0003\n")),
+        (newer(front="supersedes: 0001\n"), newer(front="supersedes: 0003\n")),
+        (newer(front="supersedes: 0001\n"), newer()),
+        (newer(line="Supersedes: 0001"), newer(line="Supersedes: 0001, 0003")),
+        (newer(line="Supersedes: 0001"), newer()),
+        (
+            newer(line="Supersedes: 0001"),
+            newer(line="Supersedes: 0001\n\nAmended by ADR 0002: the queue.\nSupersedes: 0003"),
+        ),
+    ],
+    ids=[
+        "line-beside-a-segment",
+        "second-key",
+        "key-changed",
+        "key-removed",
+        "line-changed",
+        "line-removed",
+        "inside-an-amendment",
+    ],
+)
+def test_a_late_supersede_never_touches_one_the_base_held(repo, before, after):
+    late(repo, before, after, superseded=(OLD, THREE))
+
+    assert_reported(repo.guard(), NEW, "body of an accepted ADR changed")
+
+
+def test_a_status_beside_a_held_supersede_segment_is_no_late_supersede(repo):
+    before = newer(date_line=f"{DATE_LINE} · Supersedes: 0001")
+    late(repo, before, before.replace("Status: accepted ·", "Status: deprecated ·"))
+
+    assert_clean(repo.guard())
