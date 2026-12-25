@@ -177,13 +177,15 @@ def pull_request(tmp_path: Path, change: dict[str, str]) -> tuple[Path, str, str
     return repo, base, git(repo, "rev-parse", "HEAD").strip()
 
 
-def docs_from(tree: Path, *variables: str) -> subprocess.CompletedProcess[str]:
+def docs_from(
+    tree: Path, *variables: str, environment: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     """repo-law's `docs` target over the tree, through make as `docs.yml` runs it, the files
     chosen by these variables."""
     unset = ("MAKEFLAGS", "MAKELEVEL", "MFLAGS", "FILES", "BASE", "HEAD")
     return subprocess.run(
         ["make", "-C", str(ROOT), "--no-print-directory", "docs", f"TREE={tree}", *variables],
-        env={k: v for k, v in os.environ.items() if k not in unset},
+        env={**{k: v for k, v in os.environ.items() if k not in unset}, **(environment or {})},
         capture_output=True,
         text=True,
         stdin=subprocess.DEVNULL,
@@ -262,6 +264,15 @@ def test_the_docs_check_refuses_what_it_cannot_select(tmp_path, hermetic_git):
     refused(could_not, "BASE=no-such-base")
     refused(could_not, f"BASE={base}", "HEAD=no-such-head")
     refused(could_not, f"BASE={unrelated}")
+
+
+def test_the_docs_check_refuses_an_empty_base(tmp_path, hermetic_git):
+    repo, _, _ = pull_request(tmp_path, {"notes.md": "# Notes\n\nShort.\n"})
+    # given empty on the command line, or in the environment: never read as not given
+    for done in (docs_from(repo, "BASE="), docs_from(repo, environment={"BASE": ""})):
+        assert done.returncode == 2, done.stdout + done.stderr
+        assert "docs: BASE is given empty" in done.stderr, done.stderr
+        assert "ls-lint over" not in done.stdout and "nothing to check" not in done.stdout
 
 
 # ---- a planted config hides nothing ----------------------------------------------------------

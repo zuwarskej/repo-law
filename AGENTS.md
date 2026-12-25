@@ -1,8 +1,8 @@
 # repo-law
 
 The shared law of a set of repositories: reusable workflows, the configs of the tools they run,
-the package `repo_law` and a copier template. Public: it holds no data — no name of a consumer,
-no path of a host, no address.
+the package `repo_law`, whose wheel also carries the docs tools, and a copier template. Public: it
+holds no data — no name of a consumer, no path of a host, no address.
 
 ## Stack
 

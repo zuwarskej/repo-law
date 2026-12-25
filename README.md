@@ -36,7 +36,9 @@ Status: being built; the package is published to PyPI from `v1.1.0`.
 - **The configs of the docs tools** — `.markdownlint-cli2.yaml`, `.ls-lint.yml`, `lychee.toml` —
   and the scan's `src/repo_law/gitleaks.toml`, which the package carries as package data: a
   consumer reads it through `importlib.resources.files("repo_law")`. None selects or ignores a
-  path.
+  path. The package's wheel also carries the docs tools under `repo_law/law/` — the `Makefile`,
+  the three configs, `package.json` and `package-lock.json` — so a consumer runs
+  `make -C <site-packages>/repo_law/law docs` at the version it pins.
 - **The settings of a repository** under the law, `src/repo_law/settings.json`, also package data:
   for every repository, its fields (squash only, its subject and body from the pull request,
   auto-merge allowed, the branch deleted), Dependabot alerts on and its security updates off
