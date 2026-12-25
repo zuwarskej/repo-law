@@ -8,7 +8,9 @@ would track) with the commit <base>, and reports one line per finding:
 - a change to the body of an accepted ADR other than its status, or one added header line
   "Amended by ADR NNNN: <what>" (read up to the next blank line, since it may wrap) naming an
   ADR that is accepted in the checked tree, so a draft never amends a decision; an accepted ADR
-  removed;
+  removed. One addition more is no body change: where the base records no supersede, a
+  front-matter "supersedes:" key or a "Supersedes:" line of its own in the header, on one line,
+  holding references alone, each to an ADR whose status is "superseded by" this one;
 - a supersede recorded on one side only: the old side is its status "superseded by NNNN", the
   new side a "Supersedes: NNNN" line (also inside "Date: ... - Status: ...") or a front-matter
   "supersedes:" key;
@@ -47,6 +49,9 @@ PLAIN_STATUS = re.compile(
     r"((?:^|" + DOT + r")\s*Status:\s*)([^" + DOT + r"]*?)(\s*(?:" + DOT + r"|$))"
 )
 SUPERSEDES = re.compile(r"(?:^|" + DOT + r")\s*\**Supersedes:\**\s*([^" + DOT + r"]*)")
+# a late supersede: a header line that is nothing else, and references alone as its value
+OWN_SUPERSEDES = re.compile(r"^\**Supersedes:\**(.*)$")
+REFERENCES = re.compile(r"(?:ADR[- ]?)?\d{3,4}(?:[ ,]+(?:ADR[- ]?)?\d{3,4})*", re.IGNORECASE)
 
 
 @dataclass
@@ -189,6 +194,55 @@ def comparable(text: str) -> tuple[list[str], list[tuple[str, str]]]:
     return squeeze([*front, "---", *out]), blocks
 
 
+def is_supersede_key(line: str) -> bool:
+    found = FRONT_KEY.match(line)
+    return found is not None and found.group(1).lower() == "supersedes"
+
+
+def supersede_lines(text: str) -> list[str]:
+    """The lines that record a supersede, status blanked: front-matter keys, then header lines."""
+    front, body = split_front(text)
+    keys = [line.rstrip() for line in front if is_supersede_key(line)]
+    return keys + [blank_status(line).rstrip() for line in header(body) if SUPERSEDES.search(line)]
+
+
+def without_late_supersede(old: str, new: str, superseded: set[str]) -> str:
+    """`new` without the one supersede record it may add to a base that holds none: a
+    front-matter key or a header line of its own, on one line, naming only ADRs in `superseded`.
+    Without such an addition, `new` as it is."""
+    if supersede_lines(old) or len(supersede_lines(new)) != 1:
+        return new
+    lines = new.splitlines()
+    front, body = split_front(new)
+    for i, line in enumerate(front):
+        if is_supersede_key(line):
+            # the key goes into front matter the base has; the next line of it is another key
+            after = next((each for each in front[i + 1 :] if each.strip()), None)
+            if not split_front(old)[0] or (after is not None and not FRONT_KEY.match(after)):
+                return new
+            index, value = i + 1, line.partition(":")[2]
+            break
+    else:
+        for i, line in enumerate(header(body)):
+            own = OWN_SUPERSEDES.match(line)
+            if own:
+                # the line ends its paragraph
+                after = body[i + 1] if i + 1 < len(body) else ""
+                if after.strip() and not after.startswith("#") and not AMENDED.match(after):
+                    return new
+                index, value = len(lines) - len(body) + i, own.group(1)
+                break
+        else:
+            return new
+    value = value.strip()
+    if not REFERENCES.fullmatch(value):
+        return new
+    if not {by_value(n) for n in NUMBER.findall(value)} <= superseded:
+        return new
+    del lines[index]
+    return "\n".join(lines)
+
+
 def adr_paths(paths: list[str]) -> dict[str, str]:
     """Path to number, for the decision records among the paths."""
     out: dict[str, str] = {}
@@ -233,12 +287,16 @@ def main(argv: list[str]) -> int:
         if new is None:
             findings.append(f"{path}: an accepted ADR was removed")
             continue
+        superseded = {n for n, p in by_number.items() if records[p].superseded_by == now[path]}
+        rest = without_late_supersede(old, new, superseded)
         old_body, old_blocks = comparable(old)
-        new_body, new_blocks = comparable(new)
-        if old_body != new_body:
+        new_body, new_blocks = comparable(rest)
+        # an amendment's block takes the lines under it, so the supersede lines are held apart
+        if old_body != new_body or supersede_lines(old) != supersede_lines(rest):
             findings.append(
-                f"{path}: the body of an accepted ADR changed - only its status and an added"
-                " 'Amended by ADR NNNN:' header line may change; a changed decision is a new ADR"
+                f"{path}: the body of an accepted ADR changed - only its status, an added"
+                " 'Amended by ADR NNNN:' header line and, where it records none, a supersede of"
+                " ADRs superseded by it may change; a changed decision is a new ADR"
             )
         for block in old_blocks:
             if block not in new_blocks:

@@ -26,11 +26,15 @@ wheel, by version and sha256.
 - A workflow brings its config from this repository's checkout
   (`job.workflow_repository`, `job.workflow_sha`); nothing in the caller's tree softens it.
 - Each docs tool runs in one place, the Makefile's target `docs`
-  (`make -C <repo-law> docs TREE=<tree> FILES=<files>`): its config from this repository, its
-  files by path, from outside the checked tree. A workflow, `make verify` and the tests run that
-  target; no action runs a docs tool, and no config selects or ignores a path.
+  (`make -C <repo-law> docs TREE=<tree> FILES=<files>`, or `BASE=<rev> [HEAD=<rev>]` in place of
+  `FILES`): its config from this repository, its files by path, from outside the checked tree. A
+  workflow, `make verify` and the tests run that target; no action runs a docs tool, and no
+  config selects or ignores a path. Which files of a change are read is written in that target
+  alone, under `BASE`.
 - `adr_guard` holds the rules of ADRs alone: an accepted ADR changes only its status and gains
-  only an `Amended by ADR NNNN:` line naming an accepted ADR. There is no list of exceptions.
+  only an `Amended by ADR NNNN:` line naming an accepted ADR and, where it records no supersede,
+  one `supersedes:` key or `Supersedes:` line of its own naming only ADRs superseded by it. There
+  is no list of exceptions.
 - `.github/actionlint.yaml` holds one ignore, for `job.workflow_repository` and
   `job.workflow_sha`, until actionlint knows them.
 - The template has no copier tasks and no migrations; it renders only its `*.jinja` files.

@@ -1,8 +1,7 @@
 """The four reusable workflows, the `docs` target and actionlint's one ignore.
 
-A workflow is read as YAML, where a bare `on` key loads as True. The `select` step of `docs.yml`
-runs with bash in a git repository built here, and the `docs` target runs through make, as CI
-runs both.
+A workflow is read as YAML, where a bare `on` key loads as True. The `docs` target runs through
+make, in a git repository built here when it selects by `BASE`, as CI runs it.
 """
 
 import os
@@ -100,7 +99,7 @@ def test_each_workflow_brings_its_config(name):
         )
         assert not re.search(r"(?<!\w)law/gitleaks\.toml", scripts)
     if name == "docs":
-        assert 'make -C law docs TREE="$GITHUB_WORKSPACE/code"' in scripts
+        assert 'make -C law docs TREE="$GITHUB_WORKSPACE/code" BASE="$BASE" HEAD="$HEAD"' in scripts
         assert 'python3 -I "$GITHUB_WORKSPACE/law/src/repo_law/adr_guard.py" "$BASE"' in scripts
     if name == "links":
         assert 'make -C law links TREE="$GITHUB_WORKSPACE/code"' in scripts
@@ -178,72 +177,91 @@ def pull_request(tmp_path: Path, change: dict[str, str]) -> tuple[Path, str, str
     return repo, base, git(repo, "rev-parse", "HEAD").strip()
 
 
-def select(tmp_path: Path, repo: Path, base: str, head: str) -> list[str]:
-    """The `select` step's script, read from docs.yml, run with bash as the runner runs it."""
-    step = next(step for step in steps(load("docs")[1]) if step.get("id") == "select")
-    script = tmp_path / "select.sh"
-    script.write_text(step["run"])
-    runner = tmp_path / "runner"
-    runner.mkdir()
-    done = subprocess.run(
-        ["bash", "-e", "-o", "pipefail", str(script)],
-        cwd=repo,
-        env={**os.environ, "BASE": base, "HEAD": head, "RUNNER_TEMP": str(runner)},
+def docs_from(tree: Path, *variables: str) -> subprocess.CompletedProcess[str]:
+    """repo-law's `docs` target over the tree, through make as `docs.yml` runs it, the files
+    chosen by these variables."""
+    unset = ("MAKEFLAGS", "MAKELEVEL", "MFLAGS", "FILES", "BASE", "HEAD")
+    return subprocess.run(
+        ["make", "-C", str(ROOT), "--no-print-directory", "docs", f"TREE={tree}", *variables],
+        env={k: v for k, v in os.environ.items() if k not in unset},
         capture_output=True,
         text=True,
         stdin=subprocess.DEVNULL,
         check=False,
-        timeout=60,
+        timeout=300,
     )
-    assert done.returncode == 0, done.stderr
-    return done.stdout.splitlines()
 
 
 def test_the_docs_check_what_a_pull_request_adds(tmp_path, hermetic_git):
     # a pull request that modifies an old file with a form violation is red
     case = tmp_path / "modified"
     case.mkdir()
-    repo, base, head = pull_request(case, {"guide.md": BASE_TREE["guide.md"] + "\nMore.\n"})
-    chosen = select(case, repo, base, head)
-    assert chosen == ["guide.md"]
-    done = docs(repo, chosen)
+    repo, base, _ = pull_request(case, {"guide.md": BASE_TREE["guide.md"] + "\nMore.\n"})
+    done = docs_from(repo, f"BASE={base}")
     assert done.returncode != 0 and "guide.md:3" in done.stdout + done.stderr, done.stderr
     assert "MD013" in done.stdout + done.stderr
+    assert "ls-lint over 1 files" in done.stdout
 
     # one that changes only the status of an accepted ADR selects nothing under docs/adr/, and
     # is green, though the ADR, read whole, breaks the heading rule
     case = tmp_path / "status"
     case.mkdir()
-    repo, base, head = pull_request(
+    repo, base, _ = pull_request(
         case, {"docs/adr/0001-one.md": OLD_ADR.format(status="deprecated")}
     )
-    chosen = select(case, repo, base, head)
-    assert not [path for path in chosen if path.startswith("docs/adr/")]
-    done = docs(repo, chosen)
+    done = docs_from(repo, f"BASE={base}")
     assert done.returncode == 0, done.stdout + done.stderr
+    assert "no file given, nothing to check" in done.stdout
     assert docs(repo, ["docs/adr/0001-one.md"]).returncode != 0
 
     # an unchanged old file with a violation is never selected
     case = tmp_path / "added"
     case.mkdir()
     repo, base, head = pull_request(case, {"notes.md": "# Notes\n\nShort.\n"})
-    chosen = select(case, repo, base, head)
-    assert chosen == ["notes.md"]
-    done = docs(repo, chosen)
+    done = docs_from(repo, f"BASE={base}", f"HEAD={head}")
     assert done.returncode == 0, done.stdout + done.stderr
+    assert "ls-lint over 1 files" in done.stdout
 
     # an added ADR that breaks the heading rule of the docs/adr/*.md override is red
     case = tmp_path / "adr"
     case.mkdir()
-    repo, base, head = pull_request(
+    repo, base, _ = pull_request(
         case, {"docs/adr/0002-two.md": "---\nstatus: proposed\n---\n\n# Two\n\n## Why\n\nY.\n"}
     )
-    chosen = select(case, repo, base, head)
-    assert chosen == ["docs/adr/0002-two.md"]
-    done = docs(repo, chosen)
+    done = docs_from(repo, f"BASE={base}")
     assert done.returncode != 0
     assert "docs/adr/0002-two.md" in done.stdout + done.stderr
     assert "MD043" in done.stdout + done.stderr
+    assert "ls-lint over 1 files" in done.stdout
+
+
+def test_the_docs_check_reads_a_rename_as_the_file_it_adds(tmp_path, hermetic_git):
+    repo, base, _ = pull_request(tmp_path, {"notes.md": "# Notes\n\nShort.\n"})
+    git(repo, "mv", "guide.md", "manual.md")
+    git(repo, "commit", "--quiet", "-m", "rename")
+
+    done = docs_from(repo, f"BASE={base}")
+
+    assert done.returncode != 0 and "manual.md:3" in done.stdout + done.stderr, done.stderr
+    assert "ls-lint over 2 files" in done.stdout
+
+
+def test_the_docs_check_refuses_what_it_cannot_select(tmp_path, hermetic_git):
+    repo, base, _ = pull_request(tmp_path, {"notes.md": "# Notes\n\nShort.\n"})
+    tree = git(repo, "rev-parse", "HEAD^{tree}").strip()
+    unrelated = git(repo, "commit-tree", tree, "-m", "unrelated").strip()
+
+    def refused(needle: str, *variables: str) -> None:
+        done = docs_from(repo, *variables)
+        assert done.returncode == 2, done.stdout + done.stderr
+        assert needle in done.stderr, done.stderr
+        assert "ls-lint over" not in done.stdout and "nothing to check" not in done.stdout
+
+    refused("docs: BASE and FILES are both given", f"BASE={base}", "FILES=notes.md")
+    could_not = "docs: git could not select the files"
+    refused(could_not, "BASE=no-such-base")
+    refused(could_not, f"BASE={base}", "HEAD=no-such-head")
+    refused(could_not, f"BASE={unrelated}")
 
 
 # ---- a planted config hides nothing ----------------------------------------------------------

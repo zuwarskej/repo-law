@@ -5,8 +5,9 @@ name: docs
 # commit of this workflow: markdownlint-cli2, ls-lint and lychee --offline, each with repo-law's
 # config, run from outside the code, so a config the pull request carries does not apply. A file
 # the pull request does not add or modify is not read, so an old file is fixed when it is
-# changed, and no list of exceptions exists. Under docs/adr/ only an added file is read: an
-# accepted record may change only its status, which adr_guard holds against the base. External
+# changed, and no list of exceptions exists. The target chooses those files from the pull
+# request's BASE and HEAD; under docs/adr/ it reads only an added file: what an accepted record
+# may change is little, and adr_guard holds it against the base. External
 # links fail on their own, whatever a pull request does, so they are links.yml's, on a schedule.
 on:
   workflow_call:
@@ -40,20 +41,11 @@ jobs:
           package-manager-cache: false
       - name: lychee, pinned by version and checksum
         run: make -C law .tools/lychee
-      - id: select
-        name: the files the pull request adds or modifies
-        working-directory: code
+      - name: what the pull request adds or modifies holds the law's form (repo-law's docs target)
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          # a rename is read as the file it adds; under docs/adr/ only an added file is read
-          {
-            git diff --name-only --no-renames --diff-filter=AM "$BASE...$HEAD" -- . ':(exclude)docs/adr/'
-            git diff --name-only --no-renames --diff-filter=A "$BASE...$HEAD" -- docs/adr/
-          } | tee "$RUNNER_TEMP/docs-files"
-      - name: the files hold the law's form (repo-law's docs target)
-        run: FILES="$(cat "$RUNNER_TEMP/docs-files")" make -C law docs TREE="$GITHUB_WORKSPACE/code"
+        run: make -C law docs TREE="$GITHUB_WORKSPACE/code" BASE="$BASE" HEAD="$HEAD"
       - name: the decision records hold (adr_guard)
         if: ${{ !cancelled() }}
         working-directory: code

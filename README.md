@@ -29,7 +29,9 @@ Status: being built; the package is published to PyPI from `v1.1.0`.
     of a host, and no line of AI attribution;
   - `adr_guard` — against a base: the body of an accepted ADR does not change, only its status
     and an added `Amended by ADR NNNN:` header line, where NNNN is itself accepted, so a draft
-    never amends a decision; an accepted ADR is not removed; a supersede is recorded on both
+    never amends a decision; one that records no supersede may also gain one, a front-matter
+    `supersedes:` key or a `Supersedes:` line of its own, holding references alone to ADRs whose
+    status is `superseded by` it; an accepted ADR is not removed; a supersede is recorded on both
     sides; a new or changed ADR has a known status.
 - **The configs of the docs tools** — `.markdownlint-cli2.yaml`, `.ls-lint.yml`, `lychee.toml` —
   and the scan's `src/repo_law/gitleaks.toml`, which the package carries as package data: a
@@ -60,7 +62,12 @@ repository's gates and for `docs.yml` alike:
 
 ```sh
 make -C <repo-law> docs TREE=<checked tree> FILES="<paths relative to it>"
+make -C <repo-law> docs TREE=<checked tree> BASE=<rev> [HEAD=<rev>]
 ```
+
+With `BASE` the target chooses the files itself: those `git diff BASE...HEAD` adds or modifies in
+the tree (`HEAD` is the tree's unless given), a rename read as the file it adds, and under
+`docs/adr/` only an added file. `BASE` with `FILES`, or a selection git cannot make, is refused.
 
 It runs markdownlint-cli2 and ls-lint from this repository's `node_modules` (installed by
 `npm ci --ignore-scripts` when absent) and lychee `--offline` (links inside the tree), each with
