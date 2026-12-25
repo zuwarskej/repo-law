@@ -48,10 +48,9 @@ Status: being built; the package is published to PyPI from `v1.1.0`.
   law, which its `renovate.json` extends by the template's tag: a pull request whose body is the
   table of its updates alone, package and change, so it passes the PR rule; a release three days
   old, a major only on approval in the Dependency Dashboard, a minor, a patch or a digest merged on
-  green required checks unless the package is before 1.0.0, once a week. The two pins of the law,
-  the package and the template, move in one pull request on the day of a release: a patch merges
-  itself on the repository's green checks, a minor or a major its owner merges; the workflows and
-  the preset are pinned by the template's commit and raised by copier alone.
+  green required checks unless the package is before 1.0.0, once a week. The law's pins, the
+  package `repo-law` with them, move by `copier update` to the version a repository pins, in one
+  pull request, and Renovate leaves them alone: its copier manager is off.
 - **A copier template** in `template/`: the law's files of a repository, and its seeds.
 
 ## The `docs` target

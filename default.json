@@ -17,23 +17,10 @@
       "automerge": true
     },
     {
-      "description": "repo-law's workflows and this preset are pinned by the template's own commit: copier raises those pins with the rest of the law's files, so Renovate leaves them alone",
-      "matchManagers": ["github-actions", "renovate-config"],
-      "matchPackageNames": ["zuwarskej/repo-law"],
+      "description": "The law moves by copier update to the version a repository pins, with the package repo-law in the same pull request, so Renovate leaves its pins alone",
+      "matchPackageNames": ["zuwarskej/repo-law", "repo-law"],
       "enabled": false
-    },
-    {
-      "description": "A repository that also depends on the package repo-law holds two pins of one law, the package and the template: one pull request moves both, on the day of the release, and its owner merges a minor or a major, a change of the law's behaviour",
-      "matchPackageNames": ["repo-law", "https://github.com/zuwarskej/repo-law.git"],
-      "groupName": "repo-law",
-      "minimumReleaseAge": "0 days",
-      "automerge": false
-    },
-    {
-      "description": "A patch of the law passed repo-law's checks and its merge there; the repository's own required checks, which run the law, prove it fits, so it merges itself",
-      "matchPackageNames": ["repo-law", "https://github.com/zuwarskej/repo-law.git"],
-      "matchUpdateTypes": ["patch"],
-      "automerge": true
     }
-  ]
+  ],
+  "copier": {"enabled": false}
 }

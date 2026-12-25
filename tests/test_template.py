@@ -140,33 +140,24 @@ def test_renovate_leaves_the_law_pin_to_copier(tmp_path, law, hermetic_git):
     config = preset()
     assert {"config:recommended", "helpers:pinGitHubActionDigests"} <= set(config["extends"])
     assert "enabledManagers" not in config
+    # Renovate leaves the law to copier: its copier manager is off, and one rule turns off the
+    # law's other pins, the package with them, in every manager
+    assert config["copier"] == {"enabled": False}
     off = [rule for rule in config["packageRules"] if rule.get("enabled") is False]
     assert off == [
         {
             "description": off[0]["description"],
-            "matchManagers": ["github-actions", "renovate-config"],
-            "matchPackageNames": [LAW],
+            "matchPackageNames": [LAW, "repo-law"],
             "enabled": False,
         }
     ]
-    # the package and the template move in one pull request where a repository holds both, on
-    # the day of the release; the owner merges a minor or a major, and a patch merges itself
-    law = ["repo-law", "https://github.com/zuwarskej/repo-law.git"]
-    patch = [rule for rule in config["packageRules"] if rule.get("matchPackageNames") == law]
-    assert [(rule.get("matchUpdateTypes"), rule["automerge"]) for rule in patch] == [
-        (None, False),
-        (["patch"], True),
+    assert [rule for rule in config["packageRules"] if "groupName" in rule] == []
+    named = [
+        rule
+        for rule in config["packageRules"]
+        if any("repo-law" in name for name in rule.get("matchPackageNames", []))
     ]
-    group = [rule for rule in config["packageRules"] if "groupName" in rule]
-    assert group == [
-        {
-            "description": group[0]["description"],
-            "matchPackageNames": ["repo-law", "https://github.com/zuwarskej/repo-law.git"],
-            "groupName": "repo-law",
-            "minimumReleaseAge": "0 days",
-            "automerge": False,
-        }
-    ]
+    assert [rule for rule in named if "automerge" in rule] == []
 
 
 def test_the_pull_request_template_is_a_body_the_rule_passes(tmp_path, law, hermetic_git):
