@@ -69,7 +69,8 @@ make -C <repo-law> docs TREE=<checked tree> BASE=<rev> [HEAD=<rev>]
 
 With `BASE` the target chooses the files itself: those `git diff BASE...HEAD` adds or modifies in
 the tree (`HEAD` is the tree's unless given), a rename read as the file it adds, and under
-`docs/adr/` only an added file. `BASE` with `FILES`, or a selection git cannot make, is refused.
+`docs/adr/` only an added file. `BASE` with `FILES`, an empty `BASE`, or a selection git cannot
+make, is refused.
 
 It runs markdownlint-cli2 and ls-lint from this repository's `node_modules` (installed by
 `npm ci --ignore-scripts` when absent) and lychee `--offline` (links inside the tree), each with
