@@ -30,6 +30,15 @@ fallback_version = "0.0.0"
 [tool.hatch.build.targets.wheel]
 packages = ["src/repo_law"]
 
+# the law's docs tools, one copy of each in git: a consumer runs `make -C <repo_law/law> docs`
+[tool.hatch.build.targets.wheel.force-include]
+"Makefile" = "repo_law/law/Makefile"
+"package.json" = "repo_law/law/package.json"
+"package-lock.json" = "repo_law/law/package-lock.json"
+".markdownlint-cli2.yaml" = "repo_law/law/.markdownlint-cli2.yaml"
+".ls-lint.yml" = "repo_law/law/.ls-lint.yml"
+"lychee.toml" = "repo_law/law/lychee.toml"
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

@@ -90,6 +90,70 @@ def test_the_wheel_carries_its_data_and_says_it_is_typed(tmp_path: Path) -> None
         )
 
 
+# the law's docs tools, carried under repo_law/law/ as they stand in the repository's root
+DOCS_TOOLS = (
+    "Makefile",
+    "package.json",
+    "package-lock.json",
+    ".markdownlint-cli2.yaml",
+    ".ls-lint.yml",
+    "lychee.toml",
+)
+
+
+def test_the_wheel_runs_the_docs(tmp_path: Path) -> None:
+    out = tmp_path / "dist"
+    done = subprocess.run(
+        ["uv", "build", "--wheel", "--out-dir", str(out), str(ROOT)],
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        check=False,
+        timeout=300,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    site = tmp_path / "site"
+    (wheel_path,) = out.glob("repo_law-*.whl")
+    with zipfile.ZipFile(wheel_path) as wheel:
+        for name in DOCS_TOOLS:
+            assert f"repo_law/law/{name}" in wheel.namelist(), name
+            assert wheel.read(f"repo_law/law/{name}") == (ROOT / name).read_bytes(), name
+        wheel.extractall(site)
+    law = site / "repo_law" / "law"
+
+    # what a consumer does with the installed package: the tools from its lock, then its `docs`;
+    # make's own variables from an outer `make test` would reach the inner make
+    unset = ("MAKEFLAGS", "MAKELEVEL", "MFLAGS", "FILES", "BASE", "HEAD")
+    env = {k: v for k, v in os.environ.items() if k not in unset}
+
+    def run(*command: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            command,
+            cwd=law,
+            env=env,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            check=False,
+            timeout=300,
+        )
+
+    done = run("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    long_line = " ".join(["word"] * 30)
+    write(tree, {"long.md": f"# Long\n\n{long_line}\n", "clean.md": "# Clean\n\nShort.\n"})
+    docs = ("make", "--no-print-directory", "docs", f"TREE={tree}")
+    done = run(*docs, "FILES=long.md")
+    assert done.returncode != 0 and "long.md:3" in done.stdout + done.stderr, done.stderr
+    done = run(*docs, "FILES=clean.md")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "ls-lint over 1 files" in done.stdout
+
+
 def test_the_wheel_carries_the_version_of_its_tag(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
