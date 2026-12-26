@@ -198,3 +198,22 @@ def test_the_template_has_no_tasks_and_skips_its_seeds(tmp_path, law, hermetic_g
     for seed in SEEDS:
         assert (out / seed).read_text() == "edited by the repository\n", seed
     assert laid.read_text() == original
+
+
+def test_the_adr_template_has_madr_s_confirmation_section(tmp_path, law, hermetic_git):
+    out = render(law, tmp_path / "out")
+    text = (out / "docs" / "adr" / "0000-template.md").read_text(encoding="utf-8")
+    headings = [line for line in text.splitlines() if line.startswith("#")]
+
+    start = headings.index("## Decision Outcome")
+    assert headings[start + 1 :] == ["### Consequences", "### Confirmation"], headings
+
+    # the section is optional: the docs check passes a record with it and one without it
+    optional = "<!-- This is an optional element. Feel free to remove. -->\n### Confirmation\n"
+    before, found, _ = text.partition(f"\n{optional}")
+    assert found, text
+    records = {"docs/adr/0001-with.md": text, "docs/adr/0002-without.md": before}
+    for name, record in records.items():
+        (out / name).write_text(record, encoding="utf-8")
+    done = docs(out, list(records))
+    assert done.returncode == 0, done.stdout + done.stderr

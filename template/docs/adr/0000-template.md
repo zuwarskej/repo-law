@@ -33,3 +33,11 @@ below)}.
 * Good, because {positive consequence, e.g., improvement of one or more desired qualities, …}
 * Bad, because {negative consequence, e.g., compromising one or more desired qualities, …}
 * … <!-- numbers of consequences can vary -->
+
+<!-- This is an optional element. Feel free to remove. -->
+### Confirmation
+
+{Describe how the implementation of/compliance with the ADR can/will be confirmed. Are the design
+that was decided for and its implementation in line with the decision made? E.g., a design/code
+review or a test with a library such as ArchUnit can help validate this. Note that although we
+classify this element as optional, it is included in many ADRs.}
